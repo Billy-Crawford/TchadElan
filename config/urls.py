@@ -15,9 +15,11 @@ urlpatterns = [
     path("api/v1/me/", include("apps.profiles.urls")),
     path("api/v1/orientation/", include("apps.orientation.urls")),
     path("api/v1/contacts/", include("apps.contacts.urls")),
+    path("api/v1/chat/", include("apps.chat.urls")),
     path("api/v1/public/", include("apps.knowledge.public_urls")),
     path("api/v1/guides/", include("apps.knowledge.guides_urls")),
     path("api/v1/admin/contacts/", include("apps.contacts.admin_urls")),
+    path("api/v1/admin/", include("apps.chat.admin_urls")),
     path("api/v1/admin/", include("apps.backoffice.urls")),
     path("api/v1/admin/", include("apps.knowledge.admin_urls")),
 ]

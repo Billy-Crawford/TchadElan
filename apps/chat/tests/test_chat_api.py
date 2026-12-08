@@ -1,0 +1,255 @@
+"""Tests TDD du conseiller IA RAG strict, Zéro PII, EF-23, quotas et SSE."""
+
+from datetime import timedelta
+
+import pytest
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.accounts.models import User, UserRole
+from apps.chat.indexing import reindex_knowledge_base
+from apps.chat.models import KnowledgeChunk, UnansweredQuestion
+from apps.chat.providers import MockAIProvider
+from apps.knowledge.models import EditorialStatus, Program
+from apps.profiles.services import ensure_student_profile
+
+pytestmark = pytest.mark.django_db
+
+
+def _create_student(
+    email: str = "kaltouma.hassan@example.td",
+    *,
+    phone_e164: str | None = "+23566778899",
+) -> User:
+    user = User.objects.create_user(
+        email=email,
+        phone_e164=phone_e164,
+        password="StrongPass!2026",
+        first_name="Kaltouma",
+        last_name="Hassan",
+        role=UserRole.STUDENT,
+        email_verified_at=timezone.now(),
+        accepted_terms_at=timezone.now(),
+        accepted_terms_version="2026-v1",
+    )
+    profile = ensure_student_profile(user)
+    profile.grade_level = "terminale"
+    profile.series = "C"
+    profile.strong_subjects = ["Mathématiques", "Physique"]
+    profile.interests = ["Génie Civil", "Infrastructures"]
+    profile.budget_max_fcfa = 700000
+    profile.mobility_preference = "africa"
+    profile.city = "Sarh"
+    profile.school_name = "Lycée Ahmed Mangué"
+    profile.parent_name = "Hassan Djibrine"
+    profile.parent_email = "hassan.parent@example.td"
+    profile.save()
+    return user
+
+
+def _client_for(user: User) -> APIClient:
+    client = APIClient()
+    token = RefreshToken.for_user(user).access_token
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    return client
+
+
+def _seed_sample_programs() -> tuple[Program, Program, Program]:
+    now = timezone.now()
+    published = Program.objects.create(
+        slug="genie-civil-btp",
+        title="Génie Civil & BTP",
+        level="Licence / Ingénieur",
+        duration_years=3,
+        summary="Conception des ponts, routes, bâtiments et chantiers d'infrastructures.",
+        compatible_series=["C", "D", "E"],
+        key_subjects=["Mathématiques", "Physique"],
+        indicative_cost_min_fcfa=350000,
+        indicative_cost_max_fcfa=900000,
+        outlets_by_zone={
+            "tchad": ["Conducteur de travaux BTP", "Ingénieur génie civil"],
+            "africa": ["Chef de chantier infrastructures"],
+        },
+        sources=[{"label": "MESRI Tchad & INSEED 2026", "type": "official"}],
+        status=EditorialStatus.PUBLISHED,
+        verified_at=now,
+        published_at=now,
+    )
+    draft = Program.objects.create(
+        slug="astronomie-brouillon",
+        title="Astronomie Spatiale",
+        level="Master",
+        summary="Filière brouillon non publiée.",
+        outlets_by_zone={"tchad": ["Chercheur"]},
+        sources=[{"label": "Interne", "type": "official"}],
+        status=EditorialStatus.DRAFT,
+    )
+    expired = Program.objects.create(
+        slug="chimie-expiree",
+        title="Chimie Industrielle Expirée",
+        level="Licence",
+        summary="Fiche non revalidée depuis plus de 18 mois.",
+        outlets_by_zone={"tchad": ["Technicien chimiste"]},
+        sources=[{"label": "Archive 2023", "type": "official"}],
+        status=EditorialStatus.PUBLISHED,
+        verified_at=now - timedelta(days=600),
+        published_at=now - timedelta(days=600),
+    )
+    return published, draft, expired
+
+
+def test_indexing_excludes_draft_and_expired_over_18_months() -> None:
+    published, draft, expired = _seed_sample_programs()
+    stats = reindex_knowledge_base(provider=MockAIProvider())
+    assert stats["indexed_chunks"] >= 2
+
+    indexed_ids = set(
+        KnowledgeChunk.objects.filter(is_active=True).values_list("entity_id", flat=True)
+    )
+    assert published.id in indexed_ids
+    assert draft.id not in indexed_ids
+    assert expired.id not in indexed_ids
+
+
+def test_rag_answer_zero_pii_leak_and_mandatory_citations(monkeypatch) -> None:
+    _seed_sample_programs()
+    reindex_knowledge_base(provider=MockAIProvider())
+    student = _create_student()
+    client = _client_for(student)
+
+    captured_prompts: list[str] = []
+
+    class SpyProvider(MockAIProvider):
+        def generate(self, *, system_prompt: str, user_prompt: str):
+            captured_prompts.append(system_prompt + "\n" + user_prompt)
+            return super().generate(system_prompt=system_prompt, user_prompt=user_prompt)
+
+    monkeypatch.setattr("apps.chat.services.get_ai_provider", lambda: SpyProvider())
+
+    conv = client.post("/api/v1/chat/conversations/", {"title": "Orientation BTP"}, format="json")
+    assert conv.status_code == 201
+    conv_id = conv.json()["id"]
+
+    # Question contenant volontairement un e-mail et un téléphone qui doivent être masqués
+    ask = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {
+            "question": (
+                "Quels sont les débouchés et coûts en Génie Civil & BTP au Tchad ? "
+                "Contacte moi à kaltouma.hassan@example.td ou au 66778899."
+            )
+        },
+        format="json",
+    )
+    assert ask.status_code == 200, ask.json()
+    data = ask.json()
+    msg = data["message"]
+    assert msg["is_refusal"] is False
+    assert msg["flagged_distress"] is False
+    assert len(msg["citations"]) >= 1
+    assert msg["citations"][0]["entity_slug"] == "genie-civil-btp"
+    assert "Génie Civil & BTP" in msg["content"]
+
+    # Vérification stricte : AUCUNE PII envoyée au LLM
+    assert len(captured_prompts) == 1
+    sent = captured_prompts[0].lower()
+    for pii in (
+        "kaltouma",
+        "hassan",
+        "example.td",
+        "66778899",
+        "sarh",
+        "ahmed mangué",
+        "djibrine",
+    ):
+        assert pii not in sent
+    assert "[email_masque]" in sent
+    assert "[telephone_masque]" in sent
+
+
+def test_out_of_base_refusal_ef23_distress_quota_and_streaming() -> None:
+    _seed_sample_programs()
+    reindex_knowledge_base(provider=MockAIProvider())
+    student = _create_student()
+    other = _create_student(email="autre.eleve@example.td", phone_e164=None)
+    editor = User.objects.create_user(
+        email="editeur@example.td",
+        password="StrongPass!2026",
+        first_name="Ed",
+        last_name="Itor",
+        role=UserRole.CONTENT_EDITOR,
+        email_verified_at=timezone.now(),
+        accepted_terms_at=timezone.now(),
+        accepted_terms_version="2026-v1",
+    )
+
+    client = _client_for(student)
+    other_client = _client_for(other)
+    editor_client = _client_for(editor)
+
+    conv_id = client.post("/api/v1/chat/conversations/", {}, format="json").json()["id"]
+
+    # Anti-IDOR
+    assert other_client.get(f"/api/v1/chat/conversations/{conv_id}/").status_code == 404
+
+    # 1. Question hors base -> refus poli + file EF-23 (sans PII)
+    refusal = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {
+            "question": (
+                "Combien coûte un billet d'avion N'Djamena Tokyo ? "
+                "mon mail perso@example.td"
+            )
+        },
+        format="json",
+    )
+    assert refusal.status_code == 200
+    assert refusal.json()["message"]["is_refusal"] is True
+    assert UnansweredQuestion.objects.count() == 1
+    uq = UnansweredQuestion.objects.first()
+    assert "perso@example.td" not in uq.question_text
+    assert "[email_masque]" in uq.question_text
+
+    # Résolution EF-23 par éditeur
+    uq_upd = editor_client.patch(
+        f"/api/v1/admin/unanswered-questions/{uq.id}/",
+        {"status": "resolved", "resolution_note": "Hors périmètre orientation."},
+        format="json",
+    )
+    assert uq_upd.status_code == 200
+    assert uq_upd.json()["status"] == "resolved"
+
+    # 2. Détresse -> redirection adulte de confiance
+    distress = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Je suis désespéré, j'ai envie de mourir."},
+        format="json",
+    )
+    assert distress.status_code == 200
+    assert distress.json()["message"]["flagged_distress"] is True
+    assert "adulte de confiance" in distress.json()["message"]["content"]
+
+    # 3. Streaming SSE
+    stream_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+        {"question": "Quelles matières pour le Génie Civil & BTP ?"},
+        format="json",
+    )
+    assert stream_resp.status_code == 200
+    assert stream_resp["Content-Type"].startswith("text/event-stream")
+    raw_sse = b"".join(stream_resp.streaming_content).decode("utf-8")
+    assert "event: delta" in raw_sse
+    assert "event: citations" in raw_sse
+    assert "event: done" in raw_sse
+
+    # 4. Plafond quotidien atteint -> 429
+    with override_settings(CHAT_DAILY_MESSAGE_LIMIT=3):
+        quota_hit = client.post(
+            f"/api/v1/chat/conversations/{conv_id}/ask/",
+            {"question": "Autre question ?"},
+            format="json",
+        )
+        assert quota_hit.status_code == 429
+        assert quota_hit.json()["code"] == "daily_chat_quota_exceeded"

@@ -1,6 +1,6 @@
 # Liste des Tâches — Orientation Tchad
 
-**Avancement global : 15 / 37 tâches terminées (41 %)**
+**Avancement global : 17 / 37 tâches terminées (46 %)**
 
 > Règle : cocher `[x]` dès qu'une tâche est implémentée et **vérifiée**, et mettre à jour le compteur ci-dessus.
 
@@ -16,7 +16,7 @@
 - [x] `P0-07` Concevoir le modèle de données PostgreSQL + pgvector et le contrat API v1 (`docs/BACKEND_V1_SPEC.md`)
 - [x] `P0-08` Structurer le socle `backend/` (Django 5.2 LTS, Docker pgvector+Mailpit, `pytest-django`, `ruff`, `.env.example`)
 
-## V1 — Backend Monolithe Modulaire (7 / 9)
+## V1 — Backend Monolithe Modulaire (9 / 9)
 > **Priorité 1 (`ADR-003`)** : terminer et valider intégralement tout le Backend V1 (tests, sécurité, OpenAPI, eval RAG) **avant** de démarrer l'application Mobile Flutter et le Web Next.js.
 
 - [x] `V1-BE-01` Socle Django + DRF + `drf-spectacular` + PostgreSQL/`pgvector` + ASGI + logs JSON structurés + `pytest-django`
@@ -25,9 +25,9 @@
 - [x] `V1-BE-04` Module `orientation_test` (`EF-11`) : questionnaire (ex. RIASEC adapté) et moteur de recommandation neutre
 - [x] `V1-BE-05` Module `knowledge` (`EF-02`, `EF-12`, `EF-13`, `EF-20`, `EF-21`, `EF-22`) : fiches filières/métiers/établissements, workflow `brouillon→vérifié→publié`, niveaux de confiance & fraîcheur 12/18 mois
 - [x] `V1-BE-06` Module `contacts` (`EF-16`, `EF-25`) : demande de contact, preuve de consentement élève/parent, journal admin
-- [ ] `V1-BE-07` Module `chat` (`EF-14`, `EF-23`) : indexation pgvector, RAG strict sans PII, citations obligatoires, refus + file `EF-23`, plafond quotidien & suivi coûts
+- [x] `V1-BE-07` Module `chat` (`EF-14`, `EF-23`) : indexation pgvector, RAG strict sans PII, citations obligatoires, refus + file `EF-23`, plafond quotidien & suivi coûts
 - [x] `V1-BE-08` Module `admin` (`EF-24`, `EF-26`) : KPIs (inscriptions, tests, questions, demandes de contact), revue hebdo conversations
-- [ ] `V1-BE-09` Harnais d'évaluation RAG ≥ 100 questions (seuil ≥ 95 % fondé, 0 % invention critique) + audit sécurité OWASP
+- [x] `V1-BE-09` Harnais d'évaluation RAG ≥ 100 questions (seuil ≥ 95 % fondé, 0 % invention critique) + audit sécurité OWASP
 
 ## V1 — Application Mobile Élève (0 / 7)
 - [ ] `V1-MOB-01` Socle Mobile + Design System *N'Djamena Horizon* + navigation Bottom Tab Bar 5 onglets

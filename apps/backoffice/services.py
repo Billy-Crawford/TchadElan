@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Sum
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException
@@ -52,6 +53,12 @@ def record_audit_event(
 
 def get_overview_stats() -> dict[str, object]:
     """Calcule les indicateurs globaux de suivi (EF-24, CDC v2 §3)."""
+    from apps.chat.models import (
+        ChatMessage,
+        MessageRole,
+        UnansweredQuestion,
+        UnansweredStatus,
+    )
     from apps.contacts.models import ContactRequest, ContactRequestStatus
 
     students_qs = User.objects.filter(role=UserRole.STUDENT)
@@ -87,6 +94,9 @@ def get_overview_stats() -> dict[str, object]:
     )
     contact_transmitted = sum(contact_by_status.get(s, 0) for s in transmitted_statuses)
 
+    assistant_msgs = ChatMessage.objects.filter(role=MessageRole.ASSISTANT)
+    cost_agg = assistant_msgs.aggregate(total_cost=Sum("estimated_cost_usd"))["total_cost"]
+
     return {
         "students_registered": students_registered,
         "students_email_verified": students_email_verified,
@@ -104,6 +114,12 @@ def get_overview_stats() -> dict[str, object]:
         "pending_school_submissions": SchoolSubmission.objects.filter(
             status__in=(SubmissionStatus.RECEIVED, SubmissionStatus.ACKNOWLEDGED)
         ).count(),
+        "chat_questions_total": ChatMessage.objects.filter(role=MessageRole.USER).count(),
+        "chat_refusals_total": assistant_msgs.filter(is_refusal=True).count(),
+        "unanswered_questions_open": UnansweredQuestion.objects.filter(
+            status=UnansweredStatus.OPEN
+        ).count(),
+        "chat_estimated_cost_usd_total": str(cost_agg or Decimal("0.000000")),
     }
 
 

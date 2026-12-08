@@ -44,3 +44,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Implémentation de `backend/apps/backoffice/` (`V1-BE-08`) : `AuditLog` immuable sans PII, KPIs globaux `EF-24` (`/api/v1/admin/stats/overview/`), journal d'audit (`/api/v1/admin/audit-logs/`), gestion RBAC `EF-26` réservée Super-Admin (`/api/v1/admin/users/<id>/role/`, blocage auto-rétrogradation).
 - Implémentation de `backend/apps/contacts/` (`V1-BE-06`) : `ParentalConsent` (lien e-mail signé 7j + IP/horodatage), `ContactRequest` (double confirmation prête V2), blocage strict de transmission admin pour mineur sans accord parental, journal `EF-25` (`/api/v1/admin/contacts/`).
 - Tests TDD (`16 passed`), `ruff` et `drf-spectacular --validate` (0 erreur, 0 warning) validés.
+
+### Added — 2026-12-08 (Jalon B5 — App `chat`, Eval RAG 100 questions & Audit OWASP)
+- Implémentation complète de `backend/apps/chat/` (`V1-BE-07`) : modèles `KnowledgeChunk` (`pgvector` 768d + migration `0002_pgvector_hnsw`), `ChatConversation`, `ChatMessage`, `UnansweredQuestion` (`EF-23` sans PII) et `DailyChatUsage`.
+- Adaptateurs `GeminiAIProvider` (`google-genai` 3.8.0 : `gemini-2.5-flash` + `gemini-embedding-001` 768d) et `MockAIProvider` ; indexation filtrée (`published` & ≤ 18 mois) + commande `reindex_knowledge`.
+- Pipeline RAG strict : 0 PII transmise (`to_anonymized_llm_context` + `strip_pii_from_text`), citations obligatoires, refus hors base → `EF-23`, détection de détresse, plafond quotidien (`429`), streaming SSE (`/ask-stream/`) et métriques IA dans `/api/v1/admin/stats/overview/`.
+- Validation `V1-BE-09` : harnais d'évaluation de **100 questions** (`test_rag_eval_100.py`, ≥ 95 % fondé, 0 hallucination critique) et audit sécurité [`docs/SECURITY_AUDIT_V1.md`](SECURITY_AUDIT_V1.md) (0 constat bloquant).
+- **Backend V1 achevé à 100 % (9 / 9)** : 20 tests `pytest`, `ruff` et `drf-spectacular --validate` passés sans erreur ni warning.

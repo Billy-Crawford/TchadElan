@@ -9,7 +9,7 @@ API monolithe modulaire de la plateforme d'orientation scolaire et professionnel
 - `orientation` : test RIASEC court (18 questions Tchad) et moteur de recommandation neutre.
 - `contacts` : demandes de contact, consentement parental obligatoire pour mineurs, journal `EF-25`, double confirmation prête V2.
 - `backoffice` : KPIs `EF-24`, gestion RBAC Super-Admin `EF-26`, journal `AuditLog` immuable.
-- *(Dernier jalon Backend V1)* : `chat` (RAG strict `pgvector` + évaluation ≥ 100 questions).
+- `chat` : conseiller IA RAG strict (`pgvector` 768d, adaptateur `GeminiAIProvider` + `MockAIProvider`, 0 PII, citations obligatoires, file `EF-23`, détection détresse, quotas, streaming SSE).
 
 ## Documentation
 - Spécification Backend V1 : [`docs/BACKEND_V1_SPEC.md`](docs/BACKEND_V1_SPEC.md)

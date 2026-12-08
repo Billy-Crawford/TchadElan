@@ -19,6 +19,9 @@ else:
 
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+LLM_PROVIDER = "mock"
+RAG_SIMILARITY_THRESHOLD = 0.25
+CHAT_DAILY_MESSAGE_LIMIT = 20
 
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,  # noqa: F405

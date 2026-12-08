@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.orientation",
     "apps.backoffice",
     "apps.contacts",
+    "apps.chat",
 ]
 
 MIDDLEWARE = [
@@ -117,6 +118,15 @@ FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
 TERMS_CURRENT_VERSION = env("TERMS_CURRENT_VERSION")
 EMAIL_VERIFICATION_TTL_HOURS = env("EMAIL_VERIFICATION_TTL_HOURS")
 
+# IA / RAG Strict (Conseiller d'orientation)
+LLM_PROVIDER = env("LLM_PROVIDER", default="mock")
+GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
+GEMINI_CHAT_MODEL = env("GEMINI_CHAT_MODEL", default="gemini-2.5-flash")
+GEMINI_EMBEDDING_MODEL = env("GEMINI_EMBEDDING_MODEL", default="gemini-embedding-001")
+RAG_EMBEDDING_DIM = 768
+RAG_SIMILARITY_THRESHOLD = env.float("RAG_SIMILARITY_THRESHOLD", default=0.35)
+CHAT_DAILY_MESSAGE_LIMIT = env.int("CHAT_DAILY_MESSAGE_LIMIT", default=20)
+
 # DRF & JWT
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -159,6 +169,9 @@ SPECTACULAR_SETTINGS = {
         "SubmissionStatusEnum": "apps.knowledge.models.SubmissionStatus",
         "ParentalConsentStatusEnum": "apps.contacts.models.ParentalConsentStatus",
         "ContactRequestStatusEnum": "apps.contacts.models.ContactRequestStatus",
+        "UnansweredStatusEnum": "apps.chat.models.UnansweredStatus",
+        "UserRoleEnum": "apps.accounts.models.UserRole",
+        "MessageRoleEnum": "apps.chat.models.MessageRole",
     },
 }
 

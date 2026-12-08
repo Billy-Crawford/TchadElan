@@ -21,6 +21,10 @@ class OverviewStatsSerializer(serializers.Serializer):
     contact_requests_transmitted = serializers.IntegerField()
     contact_requests_by_status = serializers.DictField(child=serializers.IntegerField())
     pending_school_submissions = serializers.IntegerField()
+    chat_questions_total = serializers.IntegerField()
+    chat_refusals_total = serializers.IntegerField()
+    unanswered_questions_open = serializers.IntegerField()
+    chat_estimated_cost_usd_total = serializers.CharField()
 
 
 class AuditLogSerializer(serializers.ModelSerializer):
