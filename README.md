@@ -13,6 +13,8 @@ API monolithe modulaire de la plateforme d'orientation scolaire et professionnel
 
 ## Documentation
 - Spécification Backend V1 : [`docs/BACKEND_V1_SPEC.md`](docs/BACKEND_V1_SPEC.md)
+- Guide IA / RAG Strict & Clé Gemini : [`docs/AI_RAG_GUIDE.md`](docs/AI_RAG_GUIDE.md)
+- Audit Sécurité V1 : [`docs/SECURITY_AUDIT_V1.md`](docs/SECURITY_AUDIT_V1.md)
 - Suivi des tâches & décisions : [`docs/TASKS.md`](docs/TASKS.md), [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
 ## Démarrage local (100 % autonome dans `backend/`)

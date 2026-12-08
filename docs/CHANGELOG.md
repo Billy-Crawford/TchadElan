@@ -51,3 +51,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Pipeline RAG strict : 0 PII transmise (`to_anonymized_llm_context` + `strip_pii_from_text`), citations obligatoires, refus hors base → `EF-23`, détection de détresse, plafond quotidien (`429`), streaming SSE (`/ask-stream/`) et métriques IA dans `/api/v1/admin/stats/overview/`.
 - Validation `V1-BE-09` : harnais d'évaluation de **100 questions** (`test_rag_eval_100.py`, ≥ 95 % fondé, 0 hallucination critique) et audit sécurité [`docs/SECURITY_AUDIT_V1.md`](SECURITY_AUDIT_V1.md) (0 constat bloquant).
 - **Backend V1 achevé à 100 % (9 / 9)** : 20 tests `pytest`, `ruff` et `drf-spectacular --validate` passés sans erreur ni warning.
+
+### Added — 2026-12-08 (Documentation IA & Guide Gemini)
+- Création de [`docs/AI_RAG_GUIDE.md`](AI_RAG_GUIDE.md) détaillant l'architecture du pipeline RAG strict (`apps/chat/`) et le guide pas à pas de configuration de la clé Google Gemini API.
+- Ajout du lien vers `docs/AI_RAG_GUIDE.md` dans `backend/README.md`.
