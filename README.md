@@ -7,7 +7,9 @@ API monolithe modulaire de la plateforme d'orientation scolaire et professionnel
 - `profiles` : profil élève évolutif (Seconde → Terminale), calcul `is_minor`, historique annuel (`ProfileSnapshot`), contexte anonymisé sans PII pour le RAG.
 - `knowledge` : filières, métiers, établissements, workflow éditorial `draft → verified → published`, fraîcheur 12/18 mois, annuaire neutre.
 - `orientation` : test RIASEC court (18 questions Tchad) et moteur de recommandation neutre.
-- *(Jalons suivants)* : `contacts`, `backoffice`, `chat`.
+- `contacts` : demandes de contact, consentement parental obligatoire pour mineurs, journal `EF-25`, double confirmation prête V2.
+- `backoffice` : KPIs `EF-24`, gestion RBAC Super-Admin `EF-26`, journal `AuditLog` immuable.
+- *(Dernier jalon Backend V1)* : `chat` (RAG strict `pgvector` + évaluation ≥ 100 questions).
 
 ## Documentation
 - Spécification Backend V1 : [`docs/BACKEND_V1_SPEC.md`](docs/BACKEND_V1_SPEC.md)

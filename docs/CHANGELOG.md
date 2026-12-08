@@ -39,3 +39,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Déplacement de `docs/` vers `backend/docs/` avec lien symbolique `docs -> backend/docs` à la racine pour versionner toute la documentation vivante dans `TchadElan.git` ; lien ajouté dans `backend/README.md`.
 - Implémentation complète de `backend/apps/orientation/` (`V1-BE-04`) : modèles `OrientationQuestion` et `OrientationSession`, migration de peuplement `0002_seed_riasec_questions` (18 questions RIASEC Tchad) + commande `seed_riasec_questions`, moteur de scoring & recommandation strictement neutre (`recommend_programs_neutrally`), endpoints `/api/v1/orientation/questions/` et `/sessions/` avec anti-IDOR.
 - Tests TDD (`12 passed`), `ruff` et `drf-spectacular --validate` (0 erreur, 0 warning) validés.
+
+### Added — 2026-12-08 (Jalon B4 — Apps `contacts` & `backoffice`)
+- Implémentation de `backend/apps/backoffice/` (`V1-BE-08`) : `AuditLog` immuable sans PII, KPIs globaux `EF-24` (`/api/v1/admin/stats/overview/`), journal d'audit (`/api/v1/admin/audit-logs/`), gestion RBAC `EF-26` réservée Super-Admin (`/api/v1/admin/users/<id>/role/`, blocage auto-rétrogradation).
+- Implémentation de `backend/apps/contacts/` (`V1-BE-06`) : `ParentalConsent` (lien e-mail signé 7j + IP/horodatage), `ContactRequest` (double confirmation prête V2), blocage strict de transmission admin pour mineur sans accord parental, journal `EF-25` (`/api/v1/admin/contacts/`).
+- Tests TDD (`16 passed`), `ruff` et `drf-spectacular --validate` (0 erreur, 0 warning) validés.

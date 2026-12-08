@@ -35,5 +35,5 @@
 - **Environnement local** : `Python 3.12.12` + `backend/.venv` installé ; `backend/` est un dépôt Git autonome (`git@github.com:Billy-Crawford/TchadElan.git`, branche `main`) incluant `backend/docs/` (lien symbolique `docs/` à la racine) ; Docker PostgreSQL 16 (`pgvector`) + Mailpit opérationnels. `mobile/` encore vide.
 
 ## 5. Prochaine étape immédiate
-- **Jalon B3 terminé & vérifié** (`apps.orientation` RIASEC + neutralité, 12 tests passés, Ruff + OpenAPI 0 erreur/0 warning).
-- Prochain jalon : **Jalon B4 — Apps `contacts` & `backoffice`** (`ParentalConsent`, `ContactRequest` avec double confirmation V2 prête, KPIs `EF-24`, journal `EF-25`, `AuditLog`).
+- **Jalon B4 terminé & vérifié** (`apps.contacts` + `apps.backoffice`, 16 tests passés, Ruff + OpenAPI 0 erreur/0 warning).
+- Dernier jalon Backend V1 : **Jalon B5 — App `chat` (`V1-BE-07` + `V1-BE-09`)** : indexation `pgvector` 768d, adaptateur `GeminiProvider` + `MockProvider`, RAG strict 0 PII avec citations + file `EF-23` + quotas + streaming SSE + eval ≥ 100 questions + audit OWASP.

@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     "apps.profiles",
     "apps.knowledge",
     "apps.orientation",
+    "apps.backoffice",
+    "apps.contacts",
 ]
 
 MIDDLEWARE = [
@@ -155,6 +157,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "EditorialStatusEnum": "apps.knowledge.models.EditorialStatus",
         "SubmissionStatusEnum": "apps.knowledge.models.SubmissionStatus",
+        "ParentalConsentStatusEnum": "apps.contacts.models.ParentalConsentStatus",
+        "ContactRequestStatusEnum": "apps.contacts.models.ContactRequestStatus",
     },
 }
 
