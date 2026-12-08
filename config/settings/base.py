@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     # Apps TchadElan
     "apps.accounts",
     "apps.profiles",
+    "apps.knowledge",
 ]
 
 MIDDLEWARE = [
@@ -150,6 +151,10 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API d'orientation scolaire et professionnelle pour les lycéens tchadiens.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "EditorialStatusEnum": "apps.knowledge.models.EditorialStatus",
+        "SubmissionStatusEnum": "apps.knowledge.models.SubmissionStatus",
+    },
 }
 
 LOGGING = {
