@@ -1,0 +1,41 @@
+# Changelog — Orientation Tchad
+
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Chaque évolution notable doit être ajoutée ici avec sa date (`YYYY-MM-DD`).
+
+## [Unreleased] — Phase 0 (Cadrage & Socle d'ingénierie)
+
+### Added — 2026-12-08
+- Initialisation du dépôt Git et du fichier `.gitignore` à la racine du projet.
+- Ajout de la charte toujours active [`AGENTS.md`](../AGENTS.md) (posture ingénieur, économie de tokens, règles RAG/sécurité/mineurs, protocole de traçabilité).
+- Installation de 10 skills spécialisés dans `.agents/skills/` (chargement progressif à la demande) : `ponytail-token-saver`, `napkin-project-memory`, `superpowers-tdd-workflow`, `code-reviewer`, `systematic-debugging`, `security-auditor`, `ai-rag-engineer`, `python-backend-patterns`, `design-frontend-mobile`, `skill-creator`.
+- Configuration du serveur MCP `context7` (`https://mcp.context7.com/mcp`) via `agy mcp add` pour consulter les documentations de bibliothèques à jour.
+- Création du système de documentation vivante et journaux dans `docs/` : `TASKS.md`, `CHANGELOG.md`, `ERRORS.md`, `DECISIONS.md`, `NAPKIN.md`, `DESIGN.md`, `PRODUCT_SCOPE.md`, `ARCHITECTURE.md`.
+
+### Changed — 2026-12-08
+- Adoption de la stack technique (`ADR-003`) : **Django + DRF + `drf-spectacular` + PostgreSQL/`pgvector` + ASGI** (Backend), **Flutter** (Mobile), **Next.js + TypeScript + Tailwind CSS** (Web), avec séquence **Backend V1 complet avant Mobile** et **espace Parent complet en V2** (consentement seul en V1).
+- Mise à jour de [`.agents/skills/python-backend-patterns/SKILL.md`](../.agents/skills/python-backend-patterns/SKILL.md) vers le pattern monolithe modulaire Django/DRF.
+- Alignement de `docs/ARCHITECTURE.md`, `docs/PRODUCT_SCOPE.md`, `docs/TASKS.md` (4/36) et `docs/NAPKIN.md`.
+
+### Added & Changed — 2026-12-08 (Périmètre V1 & Spec Backend)
+- Enregistrement de `ADR-004` dans `docs/DECISIONS.md` : Écoles reportées en V2 (Option A, modèle DB prêt V1), Auth V1 gratuite sans OTP SMS (activation e-mail + téléphone E.164), Français seul + RIASEC court, stratégie LLM découplée (Gemini API gratuit proposé).
+- Création de [`docs/BACKEND_V1_SPEC.md`](BACKEND_V1_SPEC.md) : arborescence `backend/`, modèle de données 7 apps Django (`pgvector` 768d), surface API `/api/v1/` et plan d'exécution en 5 jalons TDD (`B1` à `B5`).
+- Mise à jour de `docs/PRODUCT_SCOPE.md`, `docs/TASKS.md` (`6 / 36` — 17 %) et `docs/NAPKIN.md`.
+
+### Added — 2026-12-08 (Jalon B1 — Socle `backend/`, `accounts` & `profiles`)
+- Création de `README.md` (`# TchadElan`), ajout de la règle Git dans `AGENTS.md` (proposer les commits sans jamais commit/push), et validation finale de `ADR-004` (Gemini API).
+- Initialisation complète du socle [`backend/`](../backend/) : `pyproject.toml`, `docker-compose.yml` (`pgvector:pg16` + `mailpit`), `.env.example`, `config/` (settings `base/dev/test/prod`, ASGI, logs JSON avec `request_id`, gestionnaire d'erreurs `code`, `/api/health/`, `/api/schema/`, `/api/docs/`).
+- Implémentation TDD de `apps.accounts` (`User` UUID + RBAC + suivi CGU, validation téléphone E.164 via `phonenumbers`, activation e-mail à usage unique par lien signé, JWT + blacklist logout, anti-énumération) et `apps.profiles` (`StudentProfile`, calcul `is_minor` & complétude, `ProfileSnapshot` annuel, `to_anonymized_llm_context()` sans PII).
+- Ajout de `V1-OPS-04` (CGU, confidentialité mineurs, mentions légales, neutralité) dans `docs/TASKS.md` (`11 / 37` — 30 %).
+
+### Changed — 2026-12-08 (Autonomie `backend/`)
+- Déplacement du README vers [`backend/README.md`](../backend/README.md) et ajout de [`backend/.gitignore`](../backend/.gitignore) ; suppression de `README.md` à la racine pour que tout le backend soit autonome dans `backend/`.
+
+### Added — 2026-12-08 (Jalon B2 — App `knowledge`)
+- Implémentation complète de `backend/apps/knowledge/` : modèles `Program`, `Career`, `School`, `SchoolProgram`, `SchoolSubmission` (`EF-22`), `PartnerContract` (prêt V2), `GuideResource` (`EF-17`) et `Article` (`EF-03`) + migration `0001_initial`.
+- Règles métier strictes : workflow `draft -> verified -> published`, source obligatoire, débouchés au Tchad obligatoires pour publier une filière, double source / source officielle pour les salaires, fraîcheur 12/18 mois (`is_stale_warning` & `is_rag_eligible`), neutralité de l'annuaire public.
+- Endpoints publics (`/api/v1/public/`), guides (`/api/v1/guides/`) et back-office éditorial RBAC (`/api/v1/admin/`), validés par 4 nouveaux tests TDD (`10 passed` au total), `ruff` et `drf-spectacular --validate` (0 warning, 0 erreur).
+
+### Added & Changed — 2026-12-08 (Option 1 `backend/docs/` & Jalon B3 `orientation`)
+- Déplacement de `docs/` vers `backend/docs/` avec lien symbolique `docs -> backend/docs` à la racine pour versionner toute la documentation vivante dans `TchadElan.git` ; lien ajouté dans `backend/README.md`.
+- Implémentation complète de `backend/apps/orientation/` (`V1-BE-04`) : modèles `OrientationQuestion` et `OrientationSession`, migration de peuplement `0002_seed_riasec_questions` (18 questions RIASEC Tchad) + commande `seed_riasec_questions`, moteur de scoring & recommandation strictement neutre (`recommend_programs_neutrally`), endpoints `/api/v1/orientation/questions/` et `/sessions/` avec anti-IDOR.
+- Tests TDD (`12 passed`), `ruff` et `drf-spectacular --validate` (0 erreur, 0 warning) validés.

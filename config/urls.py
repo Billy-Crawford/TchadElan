@@ -13,6 +13,7 @@ urlpatterns = [
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/me/", include("apps.profiles.urls")),
+    path("api/v1/orientation/", include("apps.orientation.urls")),
     path("api/v1/public/", include("apps.knowledge.public_urls")),
     path("api/v1/guides/", include("apps.knowledge.guides_urls")),
     path("api/v1/admin/", include("apps.knowledge.admin_urls")),

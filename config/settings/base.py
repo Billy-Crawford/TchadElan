@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.profiles",
     "apps.knowledge",
+    "apps.orientation",
 ]
 
 MIDDLEWARE = [

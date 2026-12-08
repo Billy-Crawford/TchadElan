@@ -5,7 +5,13 @@ API monolithe modulaire de la plateforme d'orientation scolaire et professionnel
 ## Architecture des apps (`apps/`)
 - `accounts` : inscription gratuite, validation téléphone E.164 (`+235`), activation e-mail par lien signé, JWT, RBAC, suivi CGU.
 - `profiles` : profil élève évolutif (Seconde → Terminale), calcul `is_minor`, historique annuel (`ProfileSnapshot`), contexte anonymisé sans PII pour le RAG.
-- *(Jalons suivants)* : `knowledge`, `orientation`, `contacts`, `backoffice`, `chat`.
+- `knowledge` : filières, métiers, établissements, workflow éditorial `draft → verified → published`, fraîcheur 12/18 mois, annuaire neutre.
+- `orientation` : test RIASEC court (18 questions Tchad) et moteur de recommandation neutre.
+- *(Jalons suivants)* : `contacts`, `backoffice`, `chat`.
+
+## Documentation
+- Spécification Backend V1 : [`docs/BACKEND_V1_SPEC.md`](docs/BACKEND_V1_SPEC.md)
+- Suivi des tâches & décisions : [`docs/TASKS.md`](docs/TASKS.md), [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
 ## Démarrage local (100 % autonome dans `backend/`)
 

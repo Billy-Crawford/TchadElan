@@ -1,0 +1,39 @@
+# Napkin — Mémoire Active du Projet (< 150 lignes)
+
+> Lire ce fichier + `docs/TASKS.md` au début de chaque session. Ne jamais dépasser 150 lignes.
+
+## 1. Identité & Vision du Projet
+- **Nom** : **TchadElan** (`https://github.com/Billy-Crawford/TchadElan.git`, branche `main`).
+- **Porteur** : Bebadem Guelnodji Steven DieuBeni (Lomé, Togo — diplômé Sup'Management Dakar).
+- **Mission** : Aider les lycéens tchadiens (Seconde→Terminale) à choisir leur filière avec un test d'orientation + un chat IA **RAG strict** + des fiches vérifiées couvrant **Tchad, Afrique et Europe**, puis faciliter la mise en relation avec des écoles partenaires.
+- **Modèle éco** : 100 % gratuit pour l'élève ; commission à la réussite sur inscription effective (preuve par double confirmation, 0 revenu attendu avant 12–18 mois) ; Premium famille en V3.
+
+## 2. Préférences Utilisateur & Conventions
+- **Rôle attendu de l'agent** : partenaire ingénieur proactif (challenger les choix, ne pas juste exécuter).
+- **Stack validée (`ADR-003`)** : Backend **Django + DRF + `drf-spectacular` + PostgreSQL/`pgvector` + ASGI** ; Mobile **Flutter** ; Web **Next.js + TypeScript + Tailwind CSS**.
+- **Séquence d'exécution (`ADR-003`)** : finir **100 % du Backend V1** (testé, documenté OpenAPI, RAG évalué) **avant** de développer l'application Flutter.
+- **Parents & Écoles (`ADR-003` / `ADR-004`)** : consentement parental tracé en V1, espace Parent complet en V2 ; Option A pour les Écoles (pas de portail V1, modèle DB `School`/`PartnerContract`/`ContactRequest` prêt pour V2).
+- **Auth, Langue & Test V1 (`ADR-004`)** : gratuit sans OTP SMS (activation e-mail signée + validation téléphone E.164 Tchad) ; Français seul ; test RIASEC court (18–24 questions).
+- **LLM/Embeddings (`ADR-004`)** : adaptateur découplé (`MockProvider` en tests) ; recommandation V1 = Google Gemini API (AI Studio gratuit : `gemini-embedding-001` 768d + Gemini Flash).
+- **Référentiel Backend** : voir [`docs/BACKEND_V1_SPEC.md`](./BACKEND_V1_SPEC.md) — tout le code Backend vit dans `backend/`.
+- **Règle Git** : ne **jamais** exécuter `git commit` ni `git push` — proposer les commandes exactes à l'utilisateur.
+- **CGU & Légal (`V1-OPS-04`)** : acceptation CGU déjà tracée sur `User` (`accepted_terms_at`/`version`), textes légaux complets à rédiger avant la mise en ligne.
+- **Traçabilité obligatoire** : à chaque évolution → cocher `docs/TASKS.md`, logguer `docs/CHANGELOG.md`, et si bug/décision → `docs/ERRORS.md` / `docs/DECISIONS.md`.
+- **Économie de tokens** : lire ce fichier + `TASKS.md` en premier, ne pas relire les PDF/DOCX ni `stitch-*` sauf besoin visuel précis.
+
+## 3. Règles Métier & Sécurité Non Négociables
+1. **Zéro PII au LLM** : jamais de nom/tél/email envoyé au modèle ; uniquement série, matières fortes, intérêts, budget, mobilité.
+2. **RAG strict** : réponse basée uniquement sur fiches `publié` (< 18 mois) + citation `(fiche + date vérif)`. Aucun résultat → refus poli + envoi en file `EF-23`.
+3. **Neutralité** : les commissions/partenariats n'influencent jamais le classement ; partenaires et non-partenaires sont tous traités équitablement.
+4. **Mineurs** : consentement explicite élève + parent/tuteur avant transmission de profil (`EF-16`).
+5. **Terrain Tchad** : Android entrée de gamme, connexions lentes (< 3 s), cache hors-ligne des fiches ouvertes (`EF-18`).
+
+## 4. Pièges & Écarts déjà repérés
+- **macOS Unicode NFD** : les noms de fichiers du CDC (`lycéens`) et certains HTML Stitch (`cran_1...`) utilisent des caractères accentués décomposés (NFD) ou tronqués ; éviter les accents dans les noms de nouveaux fichiers code/scripts.
+- **Écart CDC v2 vs Stitch (Site Vitrine)** : le site vitrine (`EF-01`–`EF-03`, obligatoire V1) n'a pas de maquette dans Stitch.
+- **Écart CDC v2 vs Stitch (Écoles)** : Stitch montre un Kanban + édition de vitrine par l'école, alors que le CDC v2 impose un contrôle éditorial centralisé et un espace école en lecture seule (V2). À co-arbitrer lors du cadrage V1/V2/V3.
+- **Environnement local** : `Python 3.12.12` + `backend/.venv` installé ; `backend/` est un dépôt Git autonome (`git@github.com:Billy-Crawford/TchadElan.git`, branche `main`) incluant `backend/docs/` (lien symbolique `docs/` à la racine) ; Docker PostgreSQL 16 (`pgvector`) + Mailpit opérationnels. `mobile/` encore vide.
+
+## 5. Prochaine étape immédiate
+- **Jalon B3 terminé & vérifié** (`apps.orientation` RIASEC + neutralité, 12 tests passés, Ruff + OpenAPI 0 erreur/0 warning).
+- Prochain jalon : **Jalon B4 — Apps `contacts` & `backoffice`** (`ParentalConsent`, `ContactRequest` avec double confirmation V2 prête, KPIs `EF-24`, journal `EF-25`, `AuditLog`).
