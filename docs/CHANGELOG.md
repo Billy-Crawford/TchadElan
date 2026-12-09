@@ -55,3 +55,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 ### Added — 2026-12-08 (Documentation IA & Guide Gemini)
 - Création de [`docs/AI_RAG_GUIDE.md`](AI_RAG_GUIDE.md) détaillant l'architecture du pipeline RAG strict (`apps/chat/`) et le guide pas à pas de configuration de la clé Google Gemini API.
 - Ajout du lien vers `docs/AI_RAG_GUIDE.md` dans `backend/README.md`.
+
+### Fixed — 2026-12-09 (`ERR-001` — Chargement `.env` dans ASGI/WSGI/manage.py)
+- Correction de `backend/config/asgi.py`, `wsgi.py` et `manage.py` via `config/env.py` (`load_project_dotenv()`) pour lire `backend/.env` avant `DJANGO_SETTINGS_MODULE`, évitant la redirection HTTPS `301` de `config.settings.prod` sous Uvicorn en local.
+- Ajout du test de non-régression dans `apps/accounts/tests/test_auth_api.py` et journalisation `ERR-001` dans `docs/ERRORS.md`.

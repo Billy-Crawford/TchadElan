@@ -162,3 +162,23 @@ def test_expired_token_and_resend_anti_enumeration() -> None:
     )
     assert known_resend.status_code == 200
     assert len(mail.outbox) == 1
+
+
+def test_asgi_loads_dev_settings_without_https_redirect(monkeypatch, tmp_path) -> None:
+    import config.env as env_mod
+    from config.settings import dev
+
+    assert getattr(dev, "SECURE_SSL_REDIRECT", False) is False
+
+    fake_root = tmp_path / "backend"
+    fake_cfg = fake_root / "config"
+    fake_cfg.mkdir(parents=True)
+    (fake_root / ".env").write_text(
+        "DJANGO_SETTINGS_MODULE=config.settings.dev\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(env_mod, "__file__", str(fake_cfg / "env.py"))
+    monkeypatch.delenv("DJANGO_SETTINGS_MODULE", raising=False)
+    env_mod.load_project_dotenv()
+    assert env_mod.environ.os.environ.get("DJANGO_SETTINGS_MODULE") == "config.settings.dev"
