@@ -83,3 +83,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 
 ### Added — 2026-12-09 (Jalon M2 — `V1-MOB-02` Auth & Orientation RIASEC Mobile)
 - Implémentation complète dans `mobile/` de l'authentification gratuite `EF-04` (inscription `+235` + CGU, activation/renvoi e-mail, connexion + expiration JWT) et du parcours `EF-10`/`EF-11` (onboarding profil, test RIASEC 18 questions 4 états, résultats neutres) vérifiés sur `360×640` à `1.3x`.
+
+### Added & Changed — 2026-12-09 (Jalons M3/M4 — Design 2.0, `V1-MOB-03` Dashboard & `V1-MOB-04` Chat SSE)
+- Mise à niveau visuelle *N'Djamena Horizon 2.0* dans `mobile/` (palette tonale Stitch, cartes squircles, barre 5 onglets à pillule active) et contrôle explicite *Rester connecté* dans `LoginScreen`.
+- Livraison du Dashboard Élève (`V1-MOB-03`) et du Chat Conseiller IA temps réel SSE avec citations cliquables (`V1-MOB-04`), validés par `flutter analyze` et 20 tests.
