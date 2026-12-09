@@ -29,3 +29,10 @@ Tout bug non trivial, échec d'outil/build ou anomalie en production doit être 
 - **Cause racine** : modèle par défaut déprécié côté Google AI Studio et absence d'encapsulation `google.genai.errors.APIError` dans `GeminiAIProvider`.
 - **Correctif** : passage du modèle par défaut à `gemini-3.5-flash-lite`, encapsulation de `errors.APIError` dans `AIProviderError` (HTTP `502`, `code="ai_provider_error"`) avec `raise ... from None` pour détacher la pile `httpx`, et capture propre dans le flux SSE (`/ask-stream/`) en `event: error`.
 - **Non-régression** : `test_gemini_api_error_returns_safe_502_without_leaking_secrets` dans `apps/chat/tests/test_chat_api.py`.
+
+### ERR-003 — HTTP 406 Not Acceptable sur `/ask-stream/` avec `Accept: text/event-stream` (2026-12-09)
+- **Zone** : `backend/apps/chat/views.py`, `mobile/lib/features/chat/data/chat_repository.dart`
+- **Symptôme** : l'app Flutter affiche `"L'en-tête Accept n'a pas pu être satisfaite"` lors de l'envoi d'une question sur `/api/v1/chat/conversations/{id}/ask-stream/`.
+- **Cause racine** : DRF négocie le type MIME avant d'entrer dans `ChatAskStreamView.post()` ; par défaut seuls `JSONRenderer`/`BrowsableAPIRenderer` étaient déclarés, provoquant un rejet `406` lorsque le client envoyait `Accept: text/event-stream`.
+- **Correctif** : ajout de `EventStreamRenderer` (`media_type = "text/event-stream"`) + `JSONRenderer` sur `ChatAskStreamView` et envoi côté mobile de `Accept: text/event-stream, application/json`.
+- **Non-régression** : `test_ask_stream_accepts_text_event_stream_header_and_429_json` dans `apps/chat/tests/test_chat_api.py`.

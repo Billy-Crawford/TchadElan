@@ -393,3 +393,44 @@ def test_distress_despair_detection_and_llm_refusal_sentinel_ef23(monkeypatch) -
     assert "file EF-23" in raw_sse
     assert '"is_refusal": true' in raw_sse
     assert UnansweredQuestion.objects.count() == 2
+
+
+def test_ask_stream_accepts_text_event_stream_header_and_429_json() -> None:
+    _seed_sample_programs()
+    reindex_knowledge_base(provider=MockAIProvider())
+    student = _create_student()
+    client = _client_for(student)
+    conv_id = client.post("/api/v1/chat/conversations/", {}, format="json").json()["id"]
+
+    stream_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+        {"question": "Quelles matières pour le Génie Civil & BTP ?"},
+        format="json",
+        HTTP_ACCEPT="text/event-stream",
+    )
+    assert stream_resp.status_code == 200
+    assert stream_resp["Content-Type"].startswith("text/event-stream")
+    raw_sse = b"".join(stream_resp.streaming_content).decode("utf-8")
+    assert "event: delta" in raw_sse
+    assert "event: citations" in raw_sse
+    assert "event: done" in raw_sse
+
+    bad_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+        {"question": ""},
+        format="json",
+        HTTP_ACCEPT="text/event-stream",
+    )
+    assert bad_resp.status_code == 400
+
+    with override_settings(CHAT_DAILY_MESSAGE_LIMIT=1):
+        quota_resp = client.post(
+            f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+            {"question": "Autre question ?"},
+            format="json",
+            HTTP_ACCEPT="text/event-stream",
+        )
+        assert quota_resp.status_code == 200
+        quota_sse = b"".join(quota_resp.streaming_content).decode("utf-8")
+        assert "event: error" in quota_sse
+        assert "daily_chat_quota_exceeded" in quota_sse

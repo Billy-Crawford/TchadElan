@@ -9,7 +9,9 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, status
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -22,7 +24,6 @@ from apps.chat.models import (
     UnansweredQuestion,
     UnansweredStatus,
 )
-from apps.chat.providers import AIProviderError
 from apps.chat.serializers import (
     ChatAskResponseSerializer,
     ChatAskSerializer,
@@ -97,8 +98,24 @@ class ChatAskView(APIView):
         )
 
 
+class EventStreamRenderer(BaseRenderer):
+    """Permet à DRF d'accepter `Accept: text/event-stream` sans renvoyer HTTP 406."""
+
+    media_type = "text/event-stream"
+    format = "sse"
+    charset = None
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        if isinstance(data, (bytes, bytearray)):
+            return data
+        if isinstance(data, str):
+            return data.encode("utf-8")
+        return json.dumps(data, ensure_ascii=False).encode("utf-8")
+
+
 class ChatAskStreamView(APIView):
     permission_classes = [IsAuthenticated, IsStudent]
+    renderer_classes = [EventStreamRenderer, JSONRenderer]
 
     @extend_schema(
         tags=["Conseiller IA (RAG)"],
@@ -125,7 +142,7 @@ class ChatAskStreamView(APIView):
                         f"event: {event_name}\n"
                         f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
                     )
-            except AIProviderError as exc:
+            except APIException as exc:
                 err_payload = {"detail": str(exc.detail), "code": exc.get_codes()}
                 yield (
                     "event: error\n"

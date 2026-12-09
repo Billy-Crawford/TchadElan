@@ -87,3 +87,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 ### Added & Changed — 2026-12-09 (Jalons M3/M4 — Design 2.0, `V1-MOB-03` Dashboard & `V1-MOB-04` Chat SSE)
 - Mise à niveau visuelle *N'Djamena Horizon 2.0* dans `mobile/` (palette tonale Stitch, cartes squircles, barre 5 onglets à pillule active) et contrôle explicite *Rester connecté* dans `LoginScreen`.
 - Livraison du Dashboard Élève (`V1-MOB-03`) et du Chat Conseiller IA temps réel SSE avec citations cliquables (`V1-MOB-04`), validés par `flutter analyze` et 20 tests.
+
+### Fixed — 2026-12-09 (`ERR-003` — Support `Accept: text/event-stream` sur `/ask-stream/`)
+- Ajout de `EventStreamRenderer` dans `backend/apps/chat/views.py` (`ChatAskStreamView.renderer_classes = [EventStreamRenderer, JSONRenderer]`) pour éviter le rejet DRF `406 Not Acceptable`.
+- Ajout de `test_ask_stream_accepts_text_event_stream_header_and_429_json` et journalisation `ERR-003` dans `docs/ERRORS.md` et `docs/NAPKIN.md`.

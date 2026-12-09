@@ -35,6 +35,7 @@
 - **Environnement local** : `Python 3.12.12` + `backend/.venv` installé ; `backend/` dépôt Git autonome (`TchadElan.git`) incluant `backend/docs/` (symlink `docs/`) ; `mobile/` initialisé sous Flutter `3.41.8` (`TchadElan-mobile.git`, Samsung Note 9 cible USB). Docker PostgreSQL 16 (`pgvector`) + Mailpit actifs.
 - **`ERR-001` (Uvicorn/ASGI)** : `asgi.py`/`wsgi.py`/`manage.py` doivent charger `.env` avant `setdefault("DJANGO_SETTINGS_MODULE", ...)` via `config.env.load_project_dotenv()`, sinon `prod` (`SECURE_SSL_REDIRECT`) s'active en local.
 - **`ERR-002` (Gemini 3.5 Flash-Lite)** : `GEMINI_CHAT_MODEL` par défaut = `gemini-3.5-flash-lite` (`2.5-flash` déprécié 404) ; `GeminiAIProvider` convertit toute `errors.APIError` en `AIProviderError` `502` (`from None`) pour ne jamais exposer `x-goog-api-key` en traceback. Seuil calibré en réel `gemini-embedding-001` : `RAG_SIMILARITY_THRESHOLD=0.66`.
+- **`ERR-003` (DRF 406 SSE)** : toute vue SSE DRF (`ChatAskStreamView`) doit déclarer `EventStreamRenderer` + `JSONRenderer` dans `renderer_classes`, sinon `Accept: text/event-stream` renvoie `406`.
 
 ## 5. Prochaine étape immédiate
 - **Backend V1 100 % terminé & vérifié (9 / 9)** : 23 tests passés (dont eval 100 questions RAG + tests live Gemini), Ruff + OpenAPI 0 erreur/0 warning.
