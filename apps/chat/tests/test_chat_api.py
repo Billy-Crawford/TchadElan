@@ -5,13 +5,20 @@ from datetime import timedelta
 import pytest
 from django.test import override_settings
 from django.utils import timezone
+from google.genai import errors as genai_errors
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User, UserRole
 from apps.chat.indexing import reindex_knowledge_base
-from apps.chat.models import KnowledgeChunk, UnansweredQuestion
-from apps.chat.providers import MockAIProvider
+from apps.chat.models import (
+    ChatMessage,
+    DailyChatUsage,
+    KnowledgeChunk,
+    UnansweredQuestion,
+)
+from apps.chat.providers import AIProviderError, GeminiAIProvider, LLMResponse, MockAIProvider
+from apps.chat.services import LLM_REFUSAL_SENTINEL, REFUSAL_TEMPLATE, detect_distress
 from apps.knowledge.models import EditorialStatus, Program
 from apps.profiles.services import ensure_student_profile
 
@@ -253,3 +260,136 @@ def test_out_of_base_refusal_ef23_distress_quota_and_streaming() -> None:
         )
         assert quota_hit.status_code == 429
         assert quota_hit.json()["code"] == "daily_chat_quota_exceeded"
+
+
+def test_gemini_api_error_returns_safe_502_without_leaking_secrets(monkeypatch) -> None:
+    _seed_sample_programs()
+    reindex_knowledge_base(provider=MockAIProvider())
+    student = _create_student()
+    client = _client_for(student)
+    conv_id = client.post("/api/v1/chat/conversations/", {}, format="json").json()["id"]
+
+    class _FailingModels:
+        def generate_content(self, **kwargs):
+            raise genai_errors.ClientError(
+                404,
+                {"error": {"code": 404, "message": "model deprecated", "status": "NOT_FOUND"}},
+            )
+
+        def generate_content_stream(self, **kwargs):
+            raise genai_errors.ClientError(
+                404,
+                {"error": {"code": 404, "message": "model deprecated", "status": "NOT_FOUND"}},
+            )
+
+    class _FakeGenaiClient:
+        models = _FailingModels()
+
+    gemini_provider = GeminiAIProvider(
+        api_key="AIzaSyFakeSecretValueNeverLeak",
+        chat_model="gemini-3.5-flash-lite",
+        embedding_model="gemini-embedding-001",
+    )
+    gemini_provider._client = _FakeGenaiClient()
+
+    # 1. L'adaptateur détache la cause brute (`from None`) pour ne rien exposer
+    with pytest.raises(AIProviderError) as exc_info:
+        gemini_provider.generate(system_prompt="sys", user_prompt="usr")
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__suppress_context__ is True
+
+    # 2. L'endpoint JSON renvoie un 502 propre avec code machine et rollback atomique
+    class _HybridFailingProvider(MockAIProvider):
+        def generate(self, *, system_prompt: str, user_prompt: str):
+            gemini_provider.generate(system_prompt=system_prompt, user_prompt=user_prompt)
+
+        def generate_stream(self, *, system_prompt: str, user_prompt: str):
+            yield from gemini_provider.generate_stream(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+            )
+
+    monkeypatch.setattr("apps.chat.services.get_ai_provider", lambda: _HybridFailingProvider())
+
+    resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Quelles matières pour le Génie Civil & BTP ?"},
+        format="json",
+    )
+    assert resp.status_code == 502
+    assert resp.json()["code"] == "ai_provider_error"
+    assert "AIzaSyFakeSecretValueNeverLeak" not in resp.content.decode("utf-8")
+    assert ChatMessage.objects.filter(conversation_id=conv_id).count() == 0
+    assert DailyChatUsage.objects.filter(user=student).count() == 0
+
+    # 3. Le flux SSE émet un événement error propre sans trace HTML
+    stream_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+        {"question": "Quelles matières pour le Génie Civil & BTP ?"},
+        format="json",
+    )
+    assert stream_resp.status_code == 200
+    raw_sse = b"".join(stream_resp.streaming_content).decode("utf-8")
+    assert "event: error" in raw_sse
+    assert "ai_provider_error" in raw_sse
+    assert "AIzaSyFakeSecretValueNeverLeak" not in raw_sse
+
+
+def test_distress_despair_detection_and_llm_refusal_sentinel_ef23(monkeypatch) -> None:
+    _seed_sample_programs()
+    reindex_knowledge_base(provider=MockAIProvider())
+    student = _create_student()
+    client = _client_for(student)
+    conv_id = client.post("/api/v1/chat/conversations/", {}, format="json").json()["id"]
+
+    # 1. Désespoir explicite -> flagged_distress=True sans appel LLM ; changement de série -> False
+    assert detect_distress("J'ai envie d'abandonner la série C pour passer en série D.") is False
+
+    class _NeverCallGenerateProvider(MockAIProvider):
+        def generate(self, *, system_prompt: str, user_prompt: str) -> LLMResponse:
+            raise AssertionError("Le LLM ne doit pas être appelé en cas de détresse.")
+
+    monkeypatch.setattr("apps.chat.services.get_ai_provider", lambda: _NeverCallGenerateProvider())
+    distress = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Je suis désespéré, j'ai envie d'abandonner."},
+        format="json",
+    )
+    assert distress.status_code == 200
+    assert distress.json()["message"]["flagged_distress"] is True
+
+    # 2. Défense en profondeur : si similarité >= seuil mais LLM répond [HORS_BASE] -> EF-23
+    class _SentinelRefusalProvider(MockAIProvider):
+        def generate(self, *, system_prompt: str, user_prompt: str) -> LLMResponse:
+            return LLMResponse(text=LLM_REFUSAL_SENTINEL, tokens_in=10, tokens_out=3)
+
+        def generate_stream(self, *, system_prompt: str, user_prompt: str):
+            yield "[HORS"
+            yield "_BASE]"
+
+    monkeypatch.setattr("apps.chat.services.get_ai_provider", lambda: _SentinelRefusalProvider())
+
+    resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Quelles matières pour le Génie Civil & BTP ?"},
+        format="json",
+    )
+    assert resp.status_code == 200
+    data = resp.json()["message"]
+    assert data["is_refusal"] is True
+    assert data["citations"] == []
+    assert data["content"] == REFUSAL_TEMPLATE
+    assert UnansweredQuestion.objects.count() == 1
+
+    # 3. Flux SSE : ne doit pas fuiter [HORS_BASE] et doit émettre REFUSAL_TEMPLATE
+    stream_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+        {"question": "Quelles matières pour le Génie Civil & BTP ?"},
+        format="json",
+    )
+    assert stream_resp.status_code == 200
+    raw_sse = b"".join(stream_resp.streaming_content).decode("utf-8")
+    assert LLM_REFUSAL_SENTINEL not in raw_sse
+    assert "file EF-23" in raw_sse
+    assert '"is_refusal": true' in raw_sse
+    assert UnansweredQuestion.objects.count() == 2

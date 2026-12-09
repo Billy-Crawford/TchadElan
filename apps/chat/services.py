@@ -33,6 +33,8 @@ from apps.profiles.services import ensure_student_profile
 
 logger = logging.getLogger(__name__)
 
+LLM_REFUSAL_SENTINEL = "[HORS_BASE]"
+
 _EMAIL_RE = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
 _PHONE_RE = re.compile(r"(?:\+?\d[\d\s\-]{6,15}\d)")
 _DISTRESS_PATTERNS = (
@@ -43,13 +45,25 @@ _DISTRESS_PATTERNS = (
     r"\bme faire du mal\b",
     r"\bautomutilation\b",
     r"\bje n'en peux plus\b.*\bmourir\b",
+    r"\bd[eé]sesp[eé]r[eé]e?\b",
+    r"\btout abandonner\b",
+    (
+        r"\benvie d'abandonner\b"
+        r"(?!\s+(?:la|le|les|cette|un|une|mon|ma)\s+(?:fili|s[eé]rie|option|mati|sp[eé]cialit))"
+    ),
+    r"\bje veux dispara[iî]tre\b",
+    r"\bplus envie de vivre\b",
+    r"\b[aà] quoi bon vivre\b",
+    r"\bje n'en peux plus de la vie\b",
 )
 
 SYSTEM_PROMPT = (
     "Tu es le conseiller d'orientation numérique de TchadElan pour les lycéens tchadiens.\n"
     "RÈGLES STRICTES NON NÉGOCIABLES :\n"
     "1. Réponds EXCLUSIVEMENT à partir des extraits du bloc <SOURCES_VERIFIEES>. "
-    "N'invente JAMAIS de débouché, coût, salaire ou condition d'admission.\n"
+    "N'invente JAMAIS de débouché, coût, salaire ou condition d'admission. "
+    "Si <SOURCES_VERIFIEES> ne contient PAS la réponse précise à <QUESTION_ELEVE>, "
+    f"réponds UNIQUEMENT par le jeton exact {LLM_REFUSAL_SENTINEL} sans rien ajouter.\n"
     "2. Toute réponse factuelle doit citer explicitement sa fiche source et sa date de "
     "vérification.\n"
     "3. Précise la zone géographique (Tchad, Afrique ou Europe). Si une zone n'est pas "
@@ -209,6 +223,36 @@ def _check_and_increment_daily_quota(user: User) -> int:
     return max(0, limit - (usage.message_count + 1))
 
 
+def _record_ef23_refusal(
+    *,
+    conversation: ChatConversation,
+    sanitized_question: str,
+    anon_context: dict[str, object],
+    max_similarity: float,
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    estimated_cost_usd: Decimal = Decimal("0.000000"),
+    latency_ms: int = 0,
+) -> ChatMessage:
+    UnansweredQuestion.objects.create(
+        question_text=sanitized_question,
+        anonymous_profile_context=anon_context,
+        max_similarity=round(max_similarity, 4),
+    )
+    return ChatMessage.objects.create(
+        conversation=conversation,
+        role=MessageRole.ASSISTANT,
+        content=REFUSAL_TEMPLATE,
+        citations=[],
+        is_refusal=True,
+        max_similarity=round(max_similarity, 4),
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        estimated_cost_usd=estimated_cost_usd,
+        latency_ms=latency_ms,
+    )
+
+
 def _prepare_rag_turn(
     *,
     user: User,
@@ -244,17 +288,11 @@ def _prepare_rag_turn(
     max_similarity = candidates[0][1] if candidates else 0.0
 
     if not eligible:
-        UnansweredQuestion.objects.create(
-            question_text=sanitized_question,
-            anonymous_profile_context=anon_context,
-            max_similarity=round(max_similarity, 4),
-        )
-        msg = ChatMessage.objects.create(
+        msg = _record_ef23_refusal(
             conversation=conversation,
-            role=MessageRole.ASSISTANT,
-            content=REFUSAL_TEMPLATE,
-            is_refusal=True,
-            max_similarity=round(max_similarity, 4),
+            sanitized_question=sanitized_question,
+            anon_context=anon_context,
+            max_similarity=max_similarity,
         )
         return {"direct_message": msg, "remaining_quota": remaining_quota}
 
@@ -270,6 +308,8 @@ def _prepare_rag_turn(
         "citations": citations,
         "max_similarity": round(max_similarity, 4),
         "user_prompt": user_prompt,
+        "sanitized_question": sanitized_question,
+        "anon_context": anon_context,
     }
 
 
@@ -294,9 +334,23 @@ def ask_counselor(
         return prep["direct_message"], int(prep["remaining_quota"])
 
     llm_resp = ai.generate(system_prompt=SYSTEM_PROMPT, user_prompt=str(prep["user_prompt"]))
+    latency_ms = int((time.monotonic() - t0) * 1000)
+
+    if llm_resp.text.strip().startswith(LLM_REFUSAL_SENTINEL):
+        msg = _record_ef23_refusal(
+            conversation=conversation,
+            sanitized_question=str(prep["sanitized_question"]),
+            anon_context=dict(prep["anon_context"]),
+            max_similarity=float(prep["max_similarity"]),
+            tokens_in=llm_resp.tokens_in,
+            tokens_out=llm_resp.tokens_out,
+            estimated_cost_usd=llm_resp.estimated_cost_usd,
+            latency_ms=latency_ms,
+        )
+        return msg, int(prep["remaining_quota"])
+
     citations = list(prep["citations"])
     final_text = _ensure_citations_footer(llm_resp.text, citations)
-    latency_ms = int((time.monotonic() - t0) * 1000)
 
     msg = ChatMessage.objects.create(
         conversation=conversation,
@@ -351,20 +405,64 @@ def ask_counselor_stream(
         return
 
     chunks_acc: list[str] = []
+    prefix_buf = ""
+    flushed = False
+    is_sentinel_refusal = False
+
     for delta in ai.generate_stream(
         system_prompt=SYSTEM_PROMPT,
         user_prompt=str(prep["user_prompt"]),
     ):
         chunks_acc.append(delta)
-        yield ("delta", {"text": delta})
+        if flushed:
+            yield ("delta", {"text": delta})
+            continue
+        if is_sentinel_refusal:
+            continue
+
+        prefix_buf += delta
+        stripped = prefix_buf.lstrip()
+        if len(stripped) < len(LLM_REFUSAL_SENTINEL) and LLM_REFUSAL_SENTINEL.startswith(stripped):
+            continue
+        if stripped.startswith(LLM_REFUSAL_SENTINEL):
+            is_sentinel_refusal = True
+            continue
+        flushed = True
+        yield ("delta", {"text": prefix_buf})
+
+    raw_answer = "".join(chunks_acc)
+    latency_ms = int((time.monotonic() - t0) * 1000)
+
+    if is_sentinel_refusal or raw_answer.strip().startswith(LLM_REFUSAL_SENTINEL):
+        msg = _record_ef23_refusal(
+            conversation=conversation,
+            sanitized_question=str(prep["sanitized_question"]),
+            anon_context=dict(prep["anon_context"]),
+            max_similarity=float(prep["max_similarity"]),
+            tokens_in=max(len(str(prep["user_prompt"])) // 4, 1),
+            tokens_out=max(len(raw_answer) // 4, 1),
+            latency_ms=latency_ms,
+        )
+        yield ("delta", {"text": REFUSAL_TEMPLATE})
+        yield (
+            "done",
+            {
+                "message_id": str(msg.id),
+                "is_refusal": True,
+                "flagged_distress": False,
+                "remaining_daily_quota": remaining,
+            },
+        )
+        return
+
+    if not flushed and prefix_buf:
+        yield ("delta", {"text": prefix_buf})
 
     citations = list(prep["citations"])
-    raw_answer = "".join(chunks_acc)
     final_text = _ensure_citations_footer(raw_answer, citations)
     if final_text != raw_answer:
         yield ("delta", {"text": final_text[len(raw_answer) :]})
 
-    latency_ms = int((time.monotonic() - t0) * 1000)
     msg = ChatMessage.objects.create(
         conversation=conversation,
         role=MessageRole.ASSISTANT,

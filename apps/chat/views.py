@@ -22,6 +22,7 @@ from apps.chat.models import (
     UnansweredQuestion,
     UnansweredStatus,
 )
+from apps.chat.providers import AIProviderError
 from apps.chat.serializers import (
     ChatAskResponseSerializer,
     ChatAskSerializer,
@@ -114,12 +115,22 @@ class ChatAskStreamView(APIView):
         question = serializer.validated_data["question"]
 
         def _event_stream():
-            for event_name, payload in ask_counselor_stream(
-                user=request.user,
-                conversation=conversation,
-                question_text=question,
-            ):
-                yield f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+            try:
+                for event_name, payload in ask_counselor_stream(
+                    user=request.user,
+                    conversation=conversation,
+                    question_text=question,
+                ):
+                    yield (
+                        f"event: {event_name}\n"
+                        f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                    )
+            except AIProviderError as exc:
+                err_payload = {"detail": str(exc.detail), "code": exc.get_codes()}
+                yield (
+                    "event: error\n"
+                    f"data: {json.dumps(err_payload, ensure_ascii=False)}\n\n"
+                )
 
         response = StreamingHttpResponse(_event_stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"

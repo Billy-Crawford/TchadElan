@@ -3,15 +3,41 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Protocol
+from typing import NoReturn, Protocol
 
 from django.conf import settings
+from rest_framework.exceptions import APIException
+
+logger = logging.getLogger(__name__)
+
+
+class AIProviderError(APIException):
+    """Erreur 502 sûre lorsque le fournisseur LLM/Embeddings répond en erreur."""
+
+    status_code = 502
+    default_detail = (
+        "Le service de conseiller IA est momentanément indisponible. "
+        "Réessaie dans quelques instants."
+    )
+    default_code = "ai_provider_error"
+
+
+def _raise_gemini_provider_error(operation: str, model: str, exc: Exception) -> NoReturn:
+    logger.warning(
+        "Gemini API error operation=%s model=%s status_code=%s status=%s",
+        operation,
+        model,
+        getattr(exc, "code", None),
+        getattr(exc, "status", None),
+    )
+    raise AIProviderError() from None
 
 _STOPWORDS = frozenset(
     {
@@ -219,30 +245,36 @@ class GeminiAIProvider:
         self._dim = dim
 
     def embed(self, text: str, *, task_type: str = "RETRIEVAL_QUERY") -> list[float]:
-        from google.genai import types
+        from google.genai import errors, types
 
-        res = self._client.models.embed_content(
-            model=self._embedding_model,
-            contents=text,
-            config=types.EmbedContentConfig(
-                task_type=task_type,
-                output_dimensionality=self._dim,
-            ),
-        )
+        try:
+            res = self._client.models.embed_content(
+                model=self._embedding_model,
+                contents=text,
+                config=types.EmbedContentConfig(
+                    task_type=task_type,
+                    output_dimensionality=self._dim,
+                ),
+            )
+        except errors.APIError as exc:
+            _raise_gemini_provider_error("embed_content", self._embedding_model, exc)
         return list(res.embeddings[0].values)
 
     def generate(self, *, system_prompt: str, user_prompt: str) -> LLMResponse:
-        from google.genai import types
+        from google.genai import errors, types
 
-        res = self._client.models.generate_content(
-            model=self._chat_model,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=0.1,
-                max_output_tokens=600,
-            ),
-        )
+        try:
+            res = self._client.models.generate_content(
+                model=self._chat_model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    temperature=0.1,
+                    max_output_tokens=600,
+                ),
+            )
+        except errors.APIError as exc:
+            _raise_gemini_provider_error("generate_content", self._chat_model, exc)
         usage = getattr(res, "usage_metadata", None)
         tokens_in = int(getattr(usage, "prompt_token_count", 0) or 0)
         tokens_out = int(getattr(usage, "candidates_token_count", 0) or 0)
@@ -256,20 +288,23 @@ class GeminiAIProvider:
         )
 
     def generate_stream(self, *, system_prompt: str, user_prompt: str) -> Iterator[str]:
-        from google.genai import types
+        from google.genai import errors, types
 
-        stream = self._client.models.generate_content_stream(
-            model=self._chat_model,
-            contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=0.1,
-                max_output_tokens=600,
-            ),
-        )
-        for chunk in stream:
-            if getattr(chunk, "text", None):
-                yield chunk.text
+        try:
+            stream = self._client.models.generate_content_stream(
+                model=self._chat_model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    temperature=0.1,
+                    max_output_tokens=600,
+                ),
+            )
+            for chunk in stream:
+                if getattr(chunk, "text", None):
+                    yield chunk.text
+        except errors.APIError as exc:
+            _raise_gemini_provider_error("generate_content_stream", self._chat_model, exc)
 
 
 def get_ai_provider() -> AIProvider:
@@ -279,7 +314,7 @@ def get_ai_provider() -> AIProvider:
     if provider_name == "gemini" and getattr(settings, "GEMINI_API_KEY", ""):
         return GeminiAIProvider(
             api_key=settings.GEMINI_API_KEY,
-            chat_model=getattr(settings, "GEMINI_CHAT_MODEL", "gemini-2.5-flash"),
+            chat_model=getattr(settings, "GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite"),
             embedding_model=getattr(settings, "GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
             dim=dim,
         )
