@@ -34,6 +34,7 @@
 - **Écart CDC v2 vs Stitch (Écoles)** : Stitch montre un Kanban + édition de vitrine par l'école, alors que le CDC v2 impose un contrôle éditorial centralisé et un espace école en lecture seule (V2). À co-arbitrer lors du cadrage V1/V2/V3.
 - **Environnement local** : `Python 3.12.12` + `backend/.venv` installé ; `backend/` est un dépôt Git autonome (`git@github.com:Billy-Crawford/TchadElan.git`, branche `main`) incluant `backend/docs/` (lien symbolique `docs/` à la racine) ; Docker PostgreSQL 16 (`pgvector`) + Mailpit opérationnels. `mobile/` encore vide.
 - **`ERR-001` (Uvicorn/ASGI)** : `asgi.py`/`wsgi.py`/`manage.py` doivent charger `.env` avant `setdefault("DJANGO_SETTINGS_MODULE", ...)` via `config.env.load_project_dotenv()`, sinon `prod` (`SECURE_SSL_REDIRECT`) s'active en local.
+- **`ERR-002` (Gemini 3.5 Flash-Lite)** : `GEMINI_CHAT_MODEL` par défaut = `gemini-3.5-flash-lite` (`2.5-flash` déprécié 404) ; `GeminiAIProvider` convertit toute `errors.APIError` en `AIProviderError` `502` (`from None`) pour ne jamais exposer `x-goog-api-key` en traceback. Seuil calibré en réel `gemini-embedding-001` : `RAG_SIMILARITY_THRESHOLD=0.66`.
 
 ## 5. Prochaine étape immédiate
 - **Backend V1 100 % terminé & vérifié (9 / 9)** : 20 tests passés (dont eval 100 questions RAG), Ruff + OpenAPI 0 erreur/0 warning, audit sécurité `docs/SECURITY_AUDIT_V1.md`.

@@ -37,7 +37,7 @@ Question élève ─▶ [services.py]
 
 2. **[`apps/chat/providers.py`](../apps/chat/providers.py)** — Patron Adaptateur (`AIProvider`) :
    - Le code métier appelle 3 méthodes génériques : `embed()`, `generate()` et `generate_stream()`.
-   - `GeminiAIProvider` : s'appuie sur le SDK officiel `google-genai` (`gemini-embedding-001` en 768 dims + `gemini-2.5-flash` à `temperature=0.1`).
+   - `GeminiAIProvider` : s'appuie sur le SDK officiel `google-genai` (`gemini-embedding-001` en 768 dims + `gemini-3.5-flash-lite` à `temperature=0.1`).
    - `MockAIProvider` : simulateur déterministe sans réseau utilisé par `pytest` et le harnais d'évaluation à 0 FCFA.
 
 3. **[`apps/chat/indexing.py`](../apps/chat/indexing.py)** — Indexation gouvernée :
@@ -76,13 +76,13 @@ Dans `backend/.env`, vérifiez ou ajoutez les variables suivantes :
 ```env
 LLM_PROVIDER=gemini
 GEMINI_API_KEY=COLLER_VOTRE_CLE_ICI
-GEMINI_CHAT_MODEL=gemini-2.5-flash
+GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
-RAG_SIMILARITY_THRESHOLD=0.50
+RAG_SIMILARITY_THRESHOLD=0.66
 CHAT_DAILY_MESSAGE_LIMIT=20
 ```
 
-*(Conseil : avec les embeddings réels `gemini-embedding-001`, un seuil autour de `0.50` filtre efficacement le hors-sujet. Ajustez-le si besoin en observant `max_similarity` dans `ChatMessage`.)*
+*(Conseil : avec les embeddings réels `gemini-embedding-001`, un seuil calibré à `0.66` filtre efficacement le hors-sujet en conditions réelles. Ajustez-le si besoin en observant `max_similarity` dans `ChatMessage`.)*
 
 ### Étape 3 — Appliquer les migrations PostgreSQL (`pgvector`)
 Depuis `backend/` (avec Docker Desktop lancé et `docker compose up -d` actif) :

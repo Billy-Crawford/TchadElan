@@ -22,3 +22,10 @@ Tout bug non trivial, échec d'outil/build ou anomalie en production doit être 
 - **Cause racine** : `asgi.py` appelait `os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.prod")` avant que `settings/base.py` ne lise `backend/.env`. Sous Uvicorn, `config.settings.prod` (`SECURE_SSL_REDIRECT = True` + `HSTS`) était donc chargé au lieu de `config.settings.dev`.
 - **Correctif** : création de `config/env.py` (`load_project_dotenv()`) appelé dès l'entrée de `asgi.py`, `wsgi.py` et `manage.py` (sans écraser les variables shell existantes).
 - **Non-régression** : `test_asgi_loads_dev_settings_without_https_redirect` dans `apps/accounts/tests/test_auth_api.py`.
+
+### ERR-002 — Modèle `gemini-2.5-flash` obsolète (`404 NOT_FOUND`) & risque de fuite d'en-tête en page 500 Django (2026-12-09)
+- **Zone** : `backend/apps/chat/providers.py`, `backend/apps/chat/views.py`, `backend/config/settings/base.py`, `backend/.env.example`
+- **Symptôme** : lors du premier test réel sur `/api/v1/chat/conversations/{id}/ask/`, l'API Gemini a renvoyé `ClientError 404 NOT_FOUND` (`models/gemini-2.5-flash is no longer available to new users... use models/gemini-3.5-flash-lite`), provoquant une page 500 HTML Django susceptible d'afficher les variables locales HTTP (dont `x-goog-api-key`) lorsque `DEBUG=True`.
+- **Cause racine** : modèle par défaut déprécié côté Google AI Studio et absence d'encapsulation `google.genai.errors.APIError` dans `GeminiAIProvider`.
+- **Correctif** : passage du modèle par défaut à `gemini-3.5-flash-lite`, encapsulation de `errors.APIError` dans `AIProviderError` (HTTP `502`, `code="ai_provider_error"`) avec `raise ... from None` pour détacher la pile `httpx`, et capture propre dans le flux SSE (`/ask-stream/`) en `event: error`.
+- **Non-régression** : `test_gemini_api_error_returns_safe_502_without_leaking_secrets` dans `apps/chat/tests/test_chat_api.py`.

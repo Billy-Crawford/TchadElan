@@ -59,3 +59,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 ### Fixed — 2026-12-09 (`ERR-001` — Chargement `.env` dans ASGI/WSGI/manage.py)
 - Correction de `backend/config/asgi.py`, `wsgi.py` et `manage.py` via `config/env.py` (`load_project_dotenv()`) pour lire `backend/.env` avant `DJANGO_SETTINGS_MODULE`, évitant la redirection HTTPS `301` de `config.settings.prod` sous Uvicorn en local.
 - Ajout du test de non-régression dans `apps/accounts/tests/test_auth_api.py` et journalisation `ERR-001` dans `docs/ERRORS.md`.
+
+### Fixed — 2026-12-09 (`ERR-002` — Modèle Gemini 3.5 Flash-Lite & protection erreurs API)
+- Mise à jour du modèle par défaut `GEMINI_CHAT_MODEL` vers `gemini-3.5-flash-lite` (`settings/base.py`, `providers.py`, `.env.example`, `docs/AI_RAG_GUIDE.md`).
+- Encapsulation des exceptions `google.genai.errors.APIError` dans `AIProviderError` (HTTP `502`, `code="ai_provider_error"`, détaché via `from None`) pour éviter toute fuite d'en-tête ou clé API en traceback, plus gestion `event: error` sur `/ask-stream/`.
+- Ajout de `test_gemini_api_error_returns_safe_502_without_leaking_secrets` et journalisation `ERR-002` dans `docs/ERRORS.md` et `docs/NAPKIN.md`.
+
+### Changed — 2026-12-09 (Durcissement RAG live : seuil `0.66`, sentinelle `[HORS_BASE]` & détresse)
+- Calibration de `RAG_SIMILARITY_THRESHOLD=0.66` pour `gemini-embedding-001` (`.env.example`, `docs/AI_RAG_GUIDE.md`) afin de bloquer le hors-sujet dès l'étape de récupération.
+- Ajout d'une défense en profondeur `[HORS_BASE]` dans `apps/chat/services.py` (JSON & SSE sans fuite du jeton sentinelle) déclenchant le refus strict + file `EF-23` même si un chunk franchit le seuil.
+- Élargissement de `detect_distress()` au désespoir/abandon personnel (sans faux positif sur changement de filière/série) et ajout de `test_distress_despair_detection_and_llm_refusal_sentinel_ef23`.
