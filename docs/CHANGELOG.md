@@ -80,3 +80,6 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Création de la documentation vivante autonome dans `mobile/docs/` (`TASKS`, `CHANGELOG`, `ERRORS`, `DECISIONS`, `NAPKIN`, `DESIGN_SYSTEM`) + `mobile/AGENTS.md` + `AppLogger` zéro PII (`mobile/lib/core/logging/app_logger.dart`).
 - Installation de 3 skills d'artisanat UI façon Apple dans `.agents/skills/` (`apple-hig-craft`, `apple-motion-haptics`, `flutter-ui-qa-polish`) et liaison depuis `design-frontend-mobile`.
 - Ajout de `HorizonPressable`, retour haptique sur `HorizonBottomNav` et tests `AppLogger` / viewport étroit `360×640` à `1.3x`.
+
+### Added — 2026-12-09 (Jalon M2 — `V1-MOB-02` Auth & Orientation RIASEC Mobile)
+- Implémentation complète dans `mobile/` de l'authentification gratuite `EF-04` (inscription `+235` + CGU, activation/renvoi e-mail, connexion + expiration JWT) et du parcours `EF-10`/`EF-11` (onboarding profil, test RIASEC 18 questions 4 états, résultats neutres) vérifiés sur `360×640` à `1.3x`.
