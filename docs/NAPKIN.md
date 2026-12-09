@@ -32,10 +32,10 @@
 - **macOS Unicode NFD** : les noms de fichiers du CDC (`lycéens`) et certains HTML Stitch (`cran_1...`) utilisent des caractères accentués décomposés (NFD) ou tronqués ; éviter les accents dans les noms de nouveaux fichiers code/scripts.
 - **Écart CDC v2 vs Stitch (Site Vitrine)** : le site vitrine (`EF-01`–`EF-03`, obligatoire V1) n'a pas de maquette dans Stitch.
 - **Écart CDC v2 vs Stitch (Écoles)** : Stitch montre un Kanban + édition de vitrine par l'école, alors que le CDC v2 impose un contrôle éditorial centralisé et un espace école en lecture seule (V2). À co-arbitrer lors du cadrage V1/V2/V3.
-- **Environnement local** : `Python 3.12.12` + `backend/.venv` installé ; `backend/` est un dépôt Git autonome (`git@github.com:Billy-Crawford/TchadElan.git`, branche `main`) incluant `backend/docs/` (lien symbolique `docs/` à la racine) ; Docker PostgreSQL 16 (`pgvector`) + Mailpit opérationnels. `mobile/` encore vide.
+- **Environnement local** : `Python 3.12.12` + `backend/.venv` installé ; `backend/` dépôt Git autonome (`TchadElan.git`) incluant `backend/docs/` (symlink `docs/`) ; `mobile/` initialisé sous Flutter `3.41.8` (`TchadElan-mobile.git`, Samsung Note 9 cible USB). Docker PostgreSQL 16 (`pgvector`) + Mailpit actifs.
 - **`ERR-001` (Uvicorn/ASGI)** : `asgi.py`/`wsgi.py`/`manage.py` doivent charger `.env` avant `setdefault("DJANGO_SETTINGS_MODULE", ...)` via `config.env.load_project_dotenv()`, sinon `prod` (`SECURE_SSL_REDIRECT`) s'active en local.
 - **`ERR-002` (Gemini 3.5 Flash-Lite)** : `GEMINI_CHAT_MODEL` par défaut = `gemini-3.5-flash-lite` (`2.5-flash` déprécié 404) ; `GeminiAIProvider` convertit toute `errors.APIError` en `AIProviderError` `502` (`from None`) pour ne jamais exposer `x-goog-api-key` en traceback. Seuil calibré en réel `gemini-embedding-001` : `RAG_SIMILARITY_THRESHOLD=0.66`.
 
 ## 5. Prochaine étape immédiate
-- **Backend V1 100 % terminé & vérifié (9 / 9)** : 20 tests passés (dont eval 100 questions RAG), Ruff + OpenAPI 0 erreur/0 warning, audit sécurité `docs/SECURITY_AUDIT_V1.md`.
-- Prochaine étape (`ADR-003`) : **Application Mobile Flutter (`mobile/`, `V1-MOB-01`)** branchée sur le contrat OpenAPI du Backend V1.
+- **Backend V1 100 % terminé & vérifié (9 / 9)** : 23 tests passés (dont eval 100 questions RAG + tests live Gemini), Ruff + OpenAPI 0 erreur/0 warning.
+- **Mobile `V1-MOB-01` terminé (1 / 7)** : socle Flutter `go_router` + `flutter_riverpod` + `dio` + cache `EF-18` + thème *N'Djamena Horizon*. Prochaine étape : **`V1-MOB-02`** (écrans Auth `EF-04` + Onboarding & Test RIASEC `EF-10`/`EF-11`).

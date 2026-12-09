@@ -48,3 +48,13 @@ Toutes les décisions structurantes (stack, architecture, sécurité, périmètr
   4. **Stratégie LLM & Embeddings** : interfaces découplées `LLMProvider` / `EmbeddingProvider` + `MockProvider` pour tests CI hors-ligne. Fournisseur recommandé pour le lancement : **Google Gemini API (Google AI Studio — tier gratuit sans CB)** (`gemini-embedding-001` à 768 dims MRL + modèle Flash), compatible protection des mineurs car **0 PII élève transmise au LLM** (bascule Pay-as-you-go / Zero Data Training ou fallback Groq possible sans toucher au code métier).
   5. **Socle Backend isolé** : tout le code vit dans `backend/` (`Python 3.12.12`, `Django 5.2 LTS`, `DRF`, `drf-spectacular`, `psycopg[binary]`, `pgvector`, `ASGI`, `backend/docker-compose.yml` pour PostgreSQL+pgvector et Mailpit).
 - **Conséquences** : Le développement du Backend V1 peut démarrer immédiatement sur un contrat clair (`docs/BACKEND_V1_SPEC.md`) et à coût d'infrastructure nul en phase pilote initiale.
+
+## ADR-005 — Architecture Mobile Flutter V1 & Design System *N'Djamena Horizon*
+- **Date** : `2026-12-09`
+- **Statut** : Accepté
+- **Contexte** : Le Backend V1 est 100 % complété, audité et validé en conditions réelles. Il faut amorcer `mobile/` pour un test physique sur Samsung Galaxy Note 9 et les smartphones Android d'entrée de gamme au Tchad (faible bande passante, stockage limité).
+- **Décision** :
+  1. **Dépôt autonome `mobile/`** : code Flutter isolé dans `mobile/` (dépôt GitHub dédié `TchadElan-mobile.git`), `minSdk = 23`.
+  2. **Packages minimaux (YAGNI, APK léger)** : `flutter_riverpod` (état & DI), `go_router` (`StatefulShellRoute.indexedStack` 5 onglets + garde JWT), `dio` (refresh JWT `QueuedInterceptorsWrapper` + support futur SSE `ResponseType.stream`), `flutter_secure_storage` (jetons chiffrés Keystore/Keychain) et `shared_preferences` (cache JSON léger `EF-18`).
+  3. **Design System *N'Djamena Horizon*** : implémenté dans `lib/core/theme/` et `lib/core/widgets/` (`#F8FAFC`, `#1E3A8A`, `#F59E0B`, cibles tactiles ≥ 48px, point indicateur ambre actif sur les 5 onglets).
+- **Conséquences** : Socle modulaire (`lib/core/` + `lib/features/`) prêt pour le branchement incrémental de `V1-MOB-02` à `V1-MOB-07` sans dépendance lourde ni génération de code bloquante.

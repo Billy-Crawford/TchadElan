@@ -1,6 +1,6 @@
 # Liste des Tâches — Orientation Tchad
 
-**Avancement global : 17 / 37 tâches terminées (46 %)**
+**Avancement global : 18 / 37 tâches terminées (49 %)**
 
 > Règle : cocher `[x]` dès qu'une tâche est implémentée et **vérifiée**, et mettre à jour le compteur ci-dessus.
 
@@ -29,8 +29,8 @@
 - [x] `V1-BE-08` Module `admin` (`EF-24`, `EF-26`) : KPIs (inscriptions, tests, questions, demandes de contact), revue hebdo conversations
 - [x] `V1-BE-09` Harnais d'évaluation RAG ≥ 100 questions (seuil ≥ 95 % fondé, 0 % invention critique) + audit sécurité OWASP
 
-## V1 — Application Mobile Élève (0 / 7)
-- [ ] `V1-MOB-01` Socle Mobile + Design System *N'Djamena Horizon* + navigation Bottom Tab Bar 5 onglets
+## V1 — Application Mobile Élève (1 / 7)
+- [x] `V1-MOB-01` Socle Mobile + Design System *N'Djamena Horizon* + navigation Bottom Tab Bar 5 onglets
 - [ ] `V1-MOB-02` Écrans Auth (`EF-04`) & Onboarding / Test d'orientation (`EF-10`, `EF-11`)
 - [ ] `V1-MOB-03` Dashboard Élève (progression profil, accès Chat IA, filières recommandées)
 - [ ] `V1-MOB-04` Chat Conseiller IA (streaming, suggestions, affichage sources + date vérif, gestion refus/quota)

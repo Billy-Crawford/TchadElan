@@ -69,3 +69,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Calibration de `RAG_SIMILARITY_THRESHOLD=0.66` pour `gemini-embedding-001` (`.env.example`, `docs/AI_RAG_GUIDE.md`) afin de bloquer le hors-sujet dès l'étape de récupération.
 - Ajout d'une défense en profondeur `[HORS_BASE]` dans `apps/chat/services.py` (JSON & SSE sans fuite du jeton sentinelle) déclenchant le refus strict + file `EF-23` même si un chunk franchit le seuil.
 - Élargissement de `detect_distress()` au désespoir/abandon personnel (sans faux positif sur changement de filière/série) et ajout de `test_distress_despair_detection_and_llm_refusal_sentinel_ef23`.
+
+### Added — 2026-12-09 (Jalon M1 — Socle Flutter `mobile/` `V1-MOB-01`)
+- Création du projet Flutter `mobile/` (`ADR-005`, `TchadElan-mobile.git`, Android `minSdk=23`, `usesCleartextTraffic` debug-only pour `adb reverse`).
+- Implémentation du design system **N'Djamena Horizon** (`HorizonColors`, `buildHorizonTheme`, `HorizonCard`, `HorizonStatusBadge`, `HorizonBottomNav` 5 onglets à indicateur ambre).
+- Implémentation réseau & offline `EF-18` : `SecureTokenStorage`, `createApiDio` avec `QueuedInterceptorsWrapper` (refresh JWT auto sur `401`), `ApiException`, et `SharedPrefsOfflineCacheStore`.
+- Routage `go_router` (`StatefulShellRoute.indexedStack`, garde session Riverpod `AuthSessionNotifier`) et validation `flutter analyze` + `flutter test`.
