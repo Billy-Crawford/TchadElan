@@ -38,4 +38,4 @@
 
 ## 5. Prochaine étape immédiate
 - **Backend V1 100 % terminé & vérifié (9 / 9)** : 23 tests passés (dont eval 100 questions RAG + tests live Gemini), Ruff + OpenAPI 0 erreur/0 warning.
-- **Mobile `V1-MOB-01` terminé (1 / 7)** : socle Flutter `go_router` + `flutter_riverpod` + `dio` + cache `EF-18` + thème *N'Djamena Horizon*. Prochaine étape : **`V1-MOB-02`** (écrans Auth `EF-04` + Onboarding & Test RIASEC `EF-10`/`EF-11`).
+- **Mobile `V1-MOB-01` terminé (1 / 7)** : socle Flutter `go_router` + `flutter_riverpod` + `dio` + cache `EF-18` + thème *N'Djamena Horizon*, journalisation autonome `mobile/docs/` + `AppLogger` zéro PII et skills design Apple (`.agents/skills/apple-hig-craft`, `apple-motion-haptics`, `flutter-ui-qa-polish`). Prochaine étape : **`V1-MOB-02`** (écrans Auth `EF-04` + Onboarding & Test RIASEC `EF-10`/`EF-11`).

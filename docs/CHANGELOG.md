@@ -75,3 +75,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Implémentation du design system **N'Djamena Horizon** (`HorizonColors`, `buildHorizonTheme`, `HorizonCard`, `HorizonStatusBadge`, `HorizonBottomNav` 5 onglets à indicateur ambre).
 - Implémentation réseau & offline `EF-18` : `SecureTokenStorage`, `createApiDio` avec `QueuedInterceptorsWrapper` (refresh JWT auto sur `401`), `ApiException`, et `SharedPrefsOfflineCacheStore`.
 - Routage `go_router` (`StatefulShellRoute.indexedStack`, garde session Riverpod `AuthSessionNotifier`) et validation `flutter analyze` + `flutter test`.
+
+### Added — 2026-12-09 (Journalisation `mobile/docs/` & Skills Design Apple HIG)
+- Création de la documentation vivante autonome dans `mobile/docs/` (`TASKS`, `CHANGELOG`, `ERRORS`, `DECISIONS`, `NAPKIN`, `DESIGN_SYSTEM`) + `mobile/AGENTS.md` + `AppLogger` zéro PII (`mobile/lib/core/logging/app_logger.dart`).
+- Installation de 3 skills d'artisanat UI façon Apple dans `.agents/skills/` (`apple-hig-craft`, `apple-motion-haptics`, `flutter-ui-qa-polish`) et liaison depuis `design-frontend-mobile`.
+- Ajout de `HorizonPressable`, retour haptique sur `HorizonBottomNav` et tests `AppLogger` / viewport étroit `360×640` à `1.3x`.
