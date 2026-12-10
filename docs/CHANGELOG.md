@@ -91,3 +91,6 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 ### Fixed — 2026-12-09 (`ERR-003` — Support `Accept: text/event-stream` sur `/ask-stream/`)
 - Ajout de `EventStreamRenderer` dans `backend/apps/chat/views.py` (`ChatAskStreamView.renderer_classes = [EventStreamRenderer, JSONRenderer]`) pour éviter le rejet DRF `406 Not Acceptable`.
 - Ajout de `test_ask_stream_accepts_text_event_stream_header_and_429_json` et journalisation `ERR-003` dans `docs/ERRORS.md` et `docs/NAPKIN.md`.
+
+### Added — 2026-12-09 (Mobile V1 100 % — `V1-MOB-05`, `V1-MOB-06`, `V1-MOB-07`)
+- Achèvement complet de l'application Flutter (`mobile/`) : Débouchés & cache hors-ligne (`EF-18`), Dossiers & consentement parental mineurs (`EF-16` / `EF-17`), Profil évolutif & historique (`EF-15`) — `flutter analyze` (`0` issue) et `27` tests verts.

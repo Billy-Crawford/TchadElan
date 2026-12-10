@@ -1,6 +1,6 @@
 # Liste des Tâches — Orientation Tchad
 
-**Avancement global : 21 / 37 tâches terminées (57 %)**
+**Avancement global : 24 / 37 tâches terminées (65 %)**
 
 > Règle : cocher `[x]` dès qu'une tâche est implémentée et **vérifiée**, et mettre à jour le compteur ci-dessus.
 
@@ -29,14 +29,14 @@
 - [x] `V1-BE-08` Module `admin` (`EF-24`, `EF-26`) : KPIs (inscriptions, tests, questions, demandes de contact), revue hebdo conversations
 - [x] `V1-BE-09` Harnais d'évaluation RAG ≥ 100 questions (seuil ≥ 95 % fondé, 0 % invention critique) + audit sécurité OWASP
 
-## V1 — Application Mobile Élève (4 / 7)
+## V1 — Application Mobile Élève (7 / 7)
 - [x] `V1-MOB-01` Socle Mobile + Design System *N'Djamena Horizon* + navigation Bottom Tab Bar 5 onglets
 - [x] `V1-MOB-02` Écrans Auth (`EF-04`) & Onboarding / Test d'orientation (`EF-10`, `EF-11`)
 - [x] `V1-MOB-03` Dashboard Élève (progression profil, accès Chat IA, filières recommandées)
 - [x] `V1-MOB-04` Chat Conseiller IA (streaming, suggestions, affichage sources + date vérif, gestion refus/quota)
-- [ ] `V1-MOB-05` Annuaire & Fiches Filières/Métiers/Établissements (`EF-12`, `EF-13`) + cache hors-ligne (`EF-18`)
-- [ ] `V1-MOB-06` Demandes de contact avec consentement explicite (`EF-16`), suivi des demandes et guides dossier (`EF-17`)
-- [ ] `V1-MOB-07` Profil élève évolutif & historique d'orientation (`EF-15`) + tests sur Android entrée de gamme / réseau lent
+- [x] `V1-MOB-05` Annuaire & Fiches Filières/Métiers/Établissements (`EF-12`, `EF-13`) + cache hors-ligne (`EF-18`)
+- [x] `V1-MOB-06` Demandes de contact avec consentement explicite (`EF-16`), suivi des demandes et guides dossier (`EF-17`)
+- [x] `V1-MOB-07` Profil élève évolutif & historique d'orientation (`EF-15`) + tests sur Android entrée de gamme / réseau lent
 
 ## V1 — Web (Site Vitrine & Back-office Admin) (0 / 5)
 - [ ] `V1-WEB-01` Socle Web SSR (pages légères, SEO, accessibilité)

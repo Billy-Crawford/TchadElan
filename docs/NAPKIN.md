@@ -39,4 +39,4 @@
 
 ## 5. Prochaine étape immédiate
 - **Backend V1 100 % terminé & vérifié (9 / 9)** : 23 tests passés (dont eval 100 questions RAG + tests live Gemini), Ruff + OpenAPI 0 erreur/0 warning.
-- **Mobile `V1-MOB-04` terminé (4 / 7)** : Design 2.0 Stitch, Auth (*Rester connecté*), Onboarding & RIASEC 18q, Dashboard Élève (`V1-MOB-03`), Chat IA SSE + citations (`V1-MOB-04`). Prochaine étape : **`V1-MOB-05`..`07`** (*Débouchés EF-18*, *Dossiers EF-16*, *Profil évolutif*).
+- **Mobile V1 terminé à 100 % (7 / 7)** : Design 2.0 Stitch/Apple HIG, Auth (*Rester connecté*), Onboarding & RIASEC 18q, Dashboard (`V1-MOB-03`), Chat IA SSE (`V1-MOB-04`), Débouchés + cache `EF-18` (`V1-MOB-05`), Dossiers `EF-16`/`EF-17` (`V1-MOB-06`), Profil évolutif `EF-15` (`V1-MOB-07`) — 27 tests verts. Prochaine étape : **Web Next.js (`web/`, `V1-WEB-01`..`05`)** + **CGU/Légal (`V1-OPS-04`)**.
