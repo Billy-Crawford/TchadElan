@@ -1,8 +1,10 @@
 """Paramètres Django communs à tous les environnements."""
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
+import cloudinary
 import environ
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -31,6 +33,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     # Tiers
+    "cloudinary",
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -49,6 +52,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "config.logging.RequestIDMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -78,10 +82,14 @@ TEMPLATES = [
 ]
 
 DATABASES = {
-    "default": env.db(
-        "DATABASE_URL",
-        default="postgres://tchadelan:tchadelan@localhost:5432/tchadelan",
-    )
+    "default": {
+        **env.db(
+            "DATABASE_URL",
+            default="postgres://tchadelan:tchadelan@localhost:5432/tchadelan",
+        ),
+        "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=0),
+        "CONN_HEALTH_CHECKS": True,
+    }
 }
 
 AUTH_USER_MODEL = "accounts.User"
@@ -106,13 +114,51 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
-# E-mail
+# E-mail (Mailpit en dev, Brevo SMTP en prod)
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST", default="localhost")
 EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=15)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@tchadelan.td")
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
+
+# Stockage statique (WhiteNoise) & médias (Cloudinary si configuré)
+CLOUDINARY_FOLDER = env("CLOUDINARY_FOLDER", default="tchadelan")
+_cloud_name = env("CLOUDINARY_CLOUD_NAME", default="").strip()
+_cloud_key = env("CLOUDINARY_API_KEY", default="").strip()
+_cloud_secret = env("CLOUDINARY_API_SECRET", default="").strip()
+if _cloud_name and _cloud_key and _cloud_secret:
+    cloudinary.config(
+        cloud_name=_cloud_name,
+        api_key=_cloud_key,
+        api_secret=_cloud_secret,
+        secure=True,
+    )
+elif os.environ.get("CLOUDINARY_URL", "").strip():
+    cloudinary.config(secure=True)
+
+_use_cloudinary = bool(
+    os.environ.get("CLOUDINARY_URL", "").strip()
+    or (_cloud_name and _cloud_key and _cloud_secret)
+)
+STORAGES = {
+    "default": {
+        "BACKEND": (
+            "config.storage.CloudinaryMediaStorage"
+            if _use_cloudinary
+            else "django.core.files.storage.FileSystemStorage"
+        ),
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
 
 # Règles métier TchadElan
 TERMS_CURRENT_VERSION = env("TERMS_CURRENT_VERSION")

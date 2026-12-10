@@ -19,6 +19,8 @@ dependencies = [
     "phonenumbers>=8.13",
     "uvicorn[standard]>=0.32",
     "google-genai>=1.0",
+    "whitenoise>=6.8",
+    "cloudinary>=1.41",
 ]
 
 [project.optional-dependencies]

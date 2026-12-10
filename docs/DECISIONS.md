@@ -58,3 +58,15 @@ Toutes les décisions structurantes (stack, architecture, sécurité, périmètr
   2. **Packages minimaux (YAGNI, APK léger)** : `flutter_riverpod` (état & DI), `go_router` (`StatefulShellRoute.indexedStack` 5 onglets + garde JWT), `dio` (refresh JWT `QueuedInterceptorsWrapper` + support futur SSE `ResponseType.stream`), `flutter_secure_storage` (jetons chiffrés Keystore/Keychain) et `shared_preferences` (cache JSON léger `EF-18`).
   3. **Design System *N'Djamena Horizon*** : implémenté dans `lib/core/theme/` et `lib/core/widgets/` (`#F8FAFC`, `#1E3A8A`, `#F59E0B`, cibles tactiles ≥ 48px, point indicateur ambre actif sur les 5 onglets).
 - **Conséquences** : Socle modulaire (`lib/core/` + `lib/features/`) prêt pour le branchement incrémental de `V1-MOB-02` à `V1-MOB-07` sans dépendance lourde ni génération de code bloquante.
+
+## ADR-006 — Hébergement gratuit V1 (Render + NeonDB + Brevo SMTP + Cloudinary)
+- **Date** : `2026-12-10`
+- **Statut** : Accepté
+- **Contexte** : L'utilisateur souhaite tester l'app mobile sur son Samsung Note 9 sans câble USB et préparer le branchement du Web Next.js à coût nul, tout en évitant la suppression après 30 jours des bases PostgreSQL gratuites de Render.
+- **Décision** :
+  1. **Base PostgreSQL + `pgvector`** : **NeonDB** (tier gratuit persistant, région Europe/Frankfurt, `CONN_MAX_AGE=0`, `CONN_HEALTH_CHECKS=True`).
+  2. **API ASGI + SSE** : **Render Web Service Free** (`render.yaml`, `build.sh`, `uvicorn --proxy-headers`, `WhiteNoise`, `SECURE_PROXY_SSL_HEADER`).
+  3. **E-mails transactionnels** : **Brevo SMTP** (300 e-mails/jour gratuits sans CB pour l'activation et l'accord parental `EF-16`).
+  4. **Médias & fichiers** : **Cloudinary** via `config.storage.CloudinaryMediaStorage` (HTTPS forcé, activé uniquement si `CLOUDINARY_URL` ou les clés sont renseignées).
+  5. **Mobile** : relèvement des timeouts par défaut dans `AppConfig` (`60s` / `65s`) pour absorber le réveil Render Free (~50s après 15 min d'inactivité).
+- **Conséquences** : Déploiement complet à 0 €/mois pour tests et démos ; bascule directe vers VPS Hetzner ou Render Starter possible dès le pilote lycées sans changer le code.

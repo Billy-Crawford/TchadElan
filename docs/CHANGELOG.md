@@ -102,3 +102,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 
 ### Changed — 2026-12-10 (Refonte Mobile v3.0 — 100 % Apple HIG sans Stitch)
 - Refonte visuelle intégrale de l'application Flutter (`mobile/`) avec abandon total de Stitch au profit d'un design Apple HIG (`MOB-ADR-003`) ancré sur les couleurs exactes du logo TchadÉlan (`#0B1F44`, `#F7A51C`, `#E13542`, `#F6F7FA`), nouvelles primitives (`HorizonSegmentedControl`, `HorizonGroupedSection`, `HorizonSimpleMarkdown`, `HorizonSheetHeader`) et reconstruction de tous les écrans.
+
+### Added & Changed — 2026-12-10 (`ADR-006` Préparation Déploiement Render + NeonDB + Brevo + Cloudinary)
+- Ajout de `whitenoise>=6.8` et `cloudinary>=1.41` dans `pyproject.toml` + backend média [`config/storage.py`](../backend/config/storage.py) (`CloudinaryMediaStorage`).
+- Durcissement [`config/settings/base.py`](../backend/config/settings/base.py) & [`prod.py`](../backend/config/settings/prod.py) : `WhiteNoiseMiddleware`, `CONN_HEALTH_CHECKS=True` / `CONN_MAX_AGE=0` pour NeonDB, `SECURE_PROXY_SSL_HEADER`, `RENDER_EXTERNAL_HOSTNAME`, configuration complète Brevo SMTP et `CSRF_TRUSTED_ORIGINS`.
+- Création du blueprint [`backend/render.yaml`](../backend/render.yaml), script [`backend/build.sh`](../backend/build.sh), mise à jour `.env.example` et guide pas-à-pas [`docs/DEPLOY_RENDER_NEON.md`](DEPLOY_RENDER_NEON.md).
+- Ajout des tests [`apps/backoffice/tests/test_deploy_config.py`](../backend/apps/backoffice/tests/test_deploy_config.py) (`29 passed`, `ruff`, `collectstatic --dry-run` et OpenAPI validés).

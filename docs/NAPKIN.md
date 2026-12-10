@@ -38,5 +38,5 @@
 - **`ERR-003` (DRF 406 SSE)** : toute vue SSE DRF (`ChatAskStreamView`) doit déclarer `EventStreamRenderer` + `JSONRenderer` dans `renderer_classes`, sinon `Accept: text/event-stream` renvoie `406`.
 
 ## 5. Prochaine étape immédiate
-- **Backend V1 100 % terminé & vérifié (9 / 9) + Catalogue V1 (`V1-OPS-01`)** : 25 tests passés (dont eval 100 questions RAG, guides indexés et `seed_v1_catalog`), Ruff + OpenAPI 0 erreur/0 warning.
-- **Mobile V1 terminé à 100 % (7 / 7)** : Identité visuelle TchadElan (logos + icône Android/iOS), Auth (*Rester connecté*), Onboarding & RIASEC 18q, Dashboard (`V1-MOB-03`), Chat IA SSE (`V1-MOB-04`), Débouchés + cache `EF-18` (`V1-MOB-05`), Dossiers `EF-16`/`EF-17` avec saisie `birth_date` inline (`V1-MOB-06`), Profil évolutif `EF-15` (`V1-MOB-07`). Prochaine étape : **Web Next.js (`web/`, `V1-WEB-01`..`05`)** + **CGU/Légal (`V1-OPS-04`)**.
+- **Backend V1 100 % terminé & vérifié (9 / 9) + Catalogue V1 (`V1-OPS-01`) + Infra Render/NeonDB/Brevo/Cloudinary (`ADR-006`)** : `29` tests passés, Ruff + `collectstatic` + OpenAPI 0 erreur/0 warning.
+- **Mobile V1 terminé à 100 % (7 / 7)** : Design Apple Cupertino pur sans tics IA, logos/icônes officiels, timeouts `60s`/`65s` prêts pour Render Free, `29` tests verts. Prochaine étape : configuration guidée **NeonDB → Cloudinary → Brevo → Render** puis **Web Next.js (`web/`, `V1-WEB-01`..`05`)**.
