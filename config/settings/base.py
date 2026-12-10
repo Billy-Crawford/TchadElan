@@ -116,7 +116,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
-# E-mail (Mailpit en dev, Brevo SMTP en prod)
+# E-mail (Mailpit en dev, Brevo API HTTPS v3 en prod — ports SMTP bloqués sur Render Free)
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST", default="localhost")
 EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
@@ -125,6 +125,8 @@ EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=15)
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
+BREVO_API_URL = env("BREVO_API_URL", default="https://api.brevo.com/v3/smtp/email")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@tchadelan.td")
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000")
 

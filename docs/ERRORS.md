@@ -36,3 +36,10 @@ Tout bug non trivial, échec d'outil/build ou anomalie en production doit être 
 - **Cause racine** : DRF négocie le type MIME avant d'entrer dans `ChatAskStreamView.post()` ; par défaut seuls `JSONRenderer`/`BrowsableAPIRenderer` étaient déclarés, provoquant un rejet `406` lorsque le client envoyait `Accept: text/event-stream`.
 - **Correctif** : ajout de `EventStreamRenderer` (`media_type = "text/event-stream"`) + `JSONRenderer` sur `ChatAskStreamView` et envoi côté mobile de `Accept: text/event-stream, application/json`.
 - **Non-régression** : `test_ask_stream_accepts_text_event_stream_header_and_429_json` dans `apps/chat/tests/test_chat_api.py`.
+
+### ERR-004 — `500 TimeoutError` sur `/api/v1/auth/register/` en production Render Free (SMTP port 587 bloqué) (2026-12-10)
+- **Zone** : `backend/config/email_backends.py`, `backend/config/settings/prod.py`, `backend/apps/accounts/services.py`, `backend/render.yaml`
+- **Symptôme** : `POST /api/v1/auth/register/` échoue sur Render Free en HTTP 500 avec `TimeoutError: timed out` dans les logs ASGI lors de l'envoi du mail d'activation.
+- **Cause racine** : les Web Services gratuits de Render bloquent tout trafic sortant sur les ports SMTP (`25`, `465`, `587`) pour lutter contre le spam ; `EmailBackend` SMTP vers `smtp-relay.brevo.com:587` expire jusqu'au timeout. De plus, `send_mail()` n'était pas encapsulé en `502` JSON propre.
+- **Correctif** : implémentation de `BrevoApiEmailBackend` (`POST https://api.brevo.com/v3/smtp/email` en HTTPS port `443` via `BREVO_API_KEY`, sans nouvelle dépendance, avec `raise ... from None` sans fuite de clé ni PII), bascule prioritaire dans `prod.py` et `render.yaml`, et capture propre en `502 email_delivery_error` (rollback transactionnel atomique) dans `create_and_send_verification_token()` + ajout explicite du code d'activation mobile dans le mail.
+- **Non-régression** : `test_brevo_api_email_backend_sends_https_and_hides_secret`, `test_prod_settings_prefers_brevo_api_over_smtp` (`apps/backoffice/tests/test_deploy_config.py`) et `test_register_email_delivery_failure_returns_502_and_rolls_back_user` (`apps/accounts/tests/test_auth_api.py`).

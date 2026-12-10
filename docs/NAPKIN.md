@@ -36,6 +36,7 @@
 - **`ERR-001` (Uvicorn/ASGI)** : `asgi.py`/`wsgi.py`/`manage.py` doivent charger `.env` avant `setdefault("DJANGO_SETTINGS_MODULE", ...)` via `config.env.load_project_dotenv()`, sinon `prod` (`SECURE_SSL_REDIRECT`) s'active en local.
 - **`ERR-002` (Gemini 3.5 Flash-Lite)** : `GEMINI_CHAT_MODEL` par défaut = `gemini-3.5-flash-lite` (`2.5-flash` déprécié 404) ; `GeminiAIProvider` convertit toute `errors.APIError` en `AIProviderError` `502` (`from None`) pour ne jamais exposer `x-goog-api-key` en traceback. Seuil calibré en réel `gemini-embedding-001` : `RAG_SIMILARITY_THRESHOLD=0.56`, `top_k=6`, `GuideResource` indexés + smalltalk court géré hors `EF-23`.
 - **`ERR-003` (DRF 406 SSE)** : toute vue SSE DRF (`ChatAskStreamView`) doit déclarer `EventStreamRenderer` + `JSONRenderer` dans `renderer_classes`, sinon `Accept: text/event-stream` renvoie `406`.
+- **`ERR-004` (Render Free bloque SMTP 25/465/587)** : en prod Render Free, utiliser l'API HTTPS Brevo v3 (`BrevoApiEmailBackend` + `BREVO_API_KEY` `xkeysib-...`, jamais la clé SMTP `xsmtpsib-...`) sur le port `443`, avec erreur `502 email_delivery_error` et rollback atomique si l'envoi échoue.
 
 ## 5. Prochaine étape immédiate
 - **Backend V1 100 % terminé & vérifié (9 / 9) + Catalogue V1 (`V1-OPS-01`) + Infra Render/NeonDB/Brevo/Cloudinary (`ADR-006`)** : `29` tests passés, Ruff + `collectstatic` + OpenAPI 0 erreur/0 warning.

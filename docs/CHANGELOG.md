@@ -108,3 +108,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Durcissement [`config/settings/base.py`](../backend/config/settings/base.py) & [`prod.py`](../backend/config/settings/prod.py) : `WhiteNoiseMiddleware`, `CONN_HEALTH_CHECKS=True` / `CONN_MAX_AGE=0` pour NeonDB, `SECURE_PROXY_SSL_HEADER`, `RENDER_EXTERNAL_HOSTNAME`, configuration complète Brevo SMTP et `CSRF_TRUSTED_ORIGINS`.
 - Création du blueprint [`backend/render.yaml`](../backend/render.yaml), script [`backend/build.sh`](../backend/build.sh), mise à jour `.env.example` et guide pas-à-pas [`docs/DEPLOY_RENDER_NEON.md`](DEPLOY_RENDER_NEON.md).
 - Ajout des tests [`apps/backoffice/tests/test_deploy_config.py`](../backend/apps/backoffice/tests/test_deploy_config.py) (`29 passed`, `ruff`, `collectstatic --dry-run` et OpenAPI validés).
+
+### Fixed — 2026-12-10 (`ERR-004` — Contournement blocage SMTP Render Free via Brevo API HTTPS v3)
+- Ajout de [`backend/config/email_backends.py`](../backend/config/email_backends.py) (`BrevoApiEmailBackend`, `POST https://api.brevo.com/v3/smtp/email` sur port `443` sans nouvelle dépendance ni fuite de secret).
+- Priorisation de `BrevoApiEmailBackend` dans `config/settings/prod.py` et `render.yaml` dès que `BREVO_API_KEY` est défini (contourne le blocage des ports SMTP `25`/`465`/`587` sur Render Free).
+- Encapsulation propre des erreurs d'envoi dans `apps/accounts/services.py` (`502 email_delivery_error`, rollback atomique) + ajout du code d'activation mobile explicite dans le mail ; verrouillage par 3 nouveaux tests (`test_brevo_api_email_backend_sends_https_and_hides_secret`, `test_prod_settings_prefers_brevo_api_over_smtp`, `test_register_email_delivery_failure_returns_502_and_rolls_back_user`).

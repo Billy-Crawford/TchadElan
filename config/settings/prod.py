@@ -7,7 +7,6 @@ from config.settings.base import (
     ALLOWED_HOSTS,
     CSRF_TRUSTED_ORIGINS,
     EMAIL_BACKEND,
-    EMAIL_HOST_USER,
     env,
 )
 
@@ -26,7 +25,14 @@ if RENDER_EXTERNAL_HOSTNAME:
     if origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(origin)
 
-if EMAIL_HOST_USER and EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
+BREVO_API_KEY = env("BREVO_API_KEY", default="").strip()
+_smtp_user = env("EMAIL_HOST_USER", default="").strip()
+if BREVO_API_KEY and EMAIL_BACKEND in {
+    "django.core.mail.backends.console.EmailBackend",
+    "django.core.mail.backends.smtp.EmailBackend",
+}:
+    EMAIL_BACKEND = "config.email_backends.BrevoApiEmailBackend"
+elif _smtp_user and EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend":
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
 SECURE_SSL_REDIRECT = True

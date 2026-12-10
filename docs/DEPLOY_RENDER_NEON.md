@@ -3,7 +3,7 @@
 Architecture V1 à **0 €/mois** sans carte bancaire :
 - **Base PostgreSQL + `pgvector`** : **NeonDB** (Free, région Europe / Frankfurt)
 - **Serveur API ASGI + SSE** : **Render** (Web Service Free, région Frankfurt)
-- **E-mails transactionnels (activation & accord parental `EF-16`)** : **Brevo SMTP** (Free 300 mails/jour)
+- **E-mails transactionnels (activation & accord parental `EF-16`)** : **Brevo API HTTPS v3** (Free 300 mails/jour)
 - **Stockage fichiers & médias** : **Cloudinary** (Free 25 crédits/mois)
 
 ---
@@ -21,15 +21,13 @@ Architecture V1 à **0 €/mois** sans carte bancaire :
 1. Créer un compte gratuit sur **cloudinary.com**.
 2. Sur le Dashboard, copier l'URL **`CLOUDINARY_URL`** (format `cloudinary://API_KEY:API_SECRET@CLOUD_NAME`).
 
-## Étape 3 — Brevo SMTP (E-mails gratuits)
+## Étape 3 — Brevo API HTTPS v3 (E-mails gratuits, port 443)
+*(Render Free bloque les ports SMTP `25`, `465` et `587` ; on utilise donc l'API HTTP transactionnelle Brevo sur HTTPS port `443`, avec le même quota gratuit de 300 mails/jour.)*
 1. Créer un compte gratuit sur **brevo.com**.
-2. Menu **Senders, Domains & Dedicated IPs** → ajouter et vérifier ton e-mail expéditeur (ex. ton Gmail personnel ou domaine `tchadelan`).
-3. Menu **SMTP & API → SMTP** → noter :
-   - `EMAIL_HOST` = `smtp-relay.brevo.com`
-   - `EMAIL_PORT` = `587`
-   - `EMAIL_HOST_USER` = ton identifiant SMTP Brevo
-   - `EMAIL_HOST_PASSWORD` = ta clé SMTP générée
-   - `DEFAULT_FROM_EMAIL` = ton e-mail vérifié à l'étape 2
+2. Menu **Senders, Domains & Dedicated IPs** → ajouter et vérifier ton e-mail expéditeur (ex. `billy6joecobra@gmail.com`).
+3. Menu **SMTP & API → onglet API Keys** *(pas l'onglet SMTP !)* → cliquer **Generate a new API key** et copier la clé (elle commence par `xkeysib-...`) :
+   - `BREVO_API_KEY` = ta clé API (`xkeysib-...`)
+   - `DEFAULT_FROM_EMAIL` = `TchadElan <ton-email-verifie@gmail.com>`
 
 ## Étape 4 — Render (Web Service Free)
 1. Pousser d'abord les derniers commits de `backend/` sur GitHub (`Billy-Crawford/TchadElan`).
@@ -38,7 +36,7 @@ Architecture V1 à **0 €/mois** sans carte bancaire :
    - `DATABASE_URL` = URL Pooled NeonDB
    - `CLOUDINARY_URL` = URL Cloudinary
    - `GEMINI_API_KEY` = ta clé Google AI Studio
-   - `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` = identifiants Brevo
+   - `BREVO_API_KEY`, `DEFAULT_FROM_EMAIL` = clé API et expéditeur vérifié Brevo
    - `ALLOWED_HOSTS` = `.onrender.com`
    - `CORS_ALLOWED_ORIGINS` = `http://localhost:3000` (à compléter avec l'URL Next.js quand le Web sera déployé)
    - `CSRF_TRUSTED_ORIGINS` = `https://<ton-service>.onrender.com`
