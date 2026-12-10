@@ -434,3 +434,50 @@ def test_ask_stream_accepts_text_event_stream_header_and_429_json() -> None:
         quota_sse = b"".join(quota_resp.streaming_content).decode("utf-8")
         assert "event: error" in quota_sse
         assert "daily_chat_quota_exceeded" in quota_sse
+
+
+def test_seed_v1_catalog_idempotent_guides_indexed_and_smalltalk() -> None:
+    from django.core.management import call_command
+
+    from apps.chat.models import SourceEntityType
+    from apps.knowledge.models import Career, GuideResource, School
+
+    call_command("seed_v1_catalog")
+    call_command("seed_v1_catalog")
+
+    assert Program.objects.filter(status=EditorialStatus.PUBLISHED).count() >= 20
+    assert Career.objects.filter(status=EditorialStatus.PUBLISHED).count() >= 25
+    assert School.objects.filter(status=EditorialStatus.PUBLISHED).count() >= 16
+    assert GuideResource.objects.filter(is_published=True).count() >= 8
+
+    stats = reindex_knowledge_base(provider=MockAIProvider())
+    assert stats["indexed_chunks"] >= 60
+    assert KnowledgeChunk.objects.filter(
+        entity_type=SourceEntityType.GUIDE,
+        is_active=True,
+    ).count() >= 8
+
+    student = _create_student()
+    client = _client_for(student)
+    conv_id = client.post("/api/v1/chat/conversations/", {}, format="json").json()["id"]
+
+    hi_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Bonjour !"},
+        format="json",
+    )
+    assert hi_resp.status_code == 200
+    hi_msg = hi_resp.json()["message"]
+    assert hi_msg["is_refusal"] is False
+    assert "TchadElan" in hi_msg["content"]
+    assert UnansweredQuestion.objects.count() == 0
+
+    guide_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Comment obtenir une bourse Campus France au Maroc ou Tchad ?"},
+        format="json",
+    )
+    assert guide_resp.status_code == 200
+    guide_msg = guide_resp.json()["message"]
+    assert guide_msg["is_refusal"] is False
+    assert any(c["entity_type"] == SourceEntityType.GUIDE for c in guide_msg["citations"])

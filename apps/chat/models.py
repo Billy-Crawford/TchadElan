@@ -14,6 +14,7 @@ class SourceEntityType(models.TextChoices):
     PROGRAM = "program", "Filière"
     CAREER = "career", "Métier"
     SCHOOL = "school", "Établissement"
+    GUIDE = "guide", "Guide d'orientation"
 
 
 class MessageRole(models.TextChoices):

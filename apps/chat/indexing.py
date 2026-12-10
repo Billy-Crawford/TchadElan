@@ -6,7 +6,7 @@ from django.db import transaction
 
 from apps.chat.models import KnowledgeChunk, SourceEntityType
 from apps.chat.providers import AIProvider, get_ai_provider
-from apps.knowledge.models import Career, Program, School
+from apps.knowledge.models import Career, ConfidenceLevel, GuideResource, Program, School
 
 
 def _first_source_label(sources: list | None, fallback: str) -> str:
@@ -95,6 +95,29 @@ def _build_school_chunks(school: School) -> list[tuple[str, str]]:
     return [(school.zone, text)]
 
 
+def _build_guide_chunks(guide: GuideResource) -> list[tuple[str, str]]:
+    """Découpe un guide publié (EF-17) en 1 à 3 segments compacts indexables."""
+    raw = (guide.content_markdown or "").strip()
+    paragraphs = [p.strip() for p in raw.split("\n\n") if p.strip()]
+    if not paragraphs:
+        body = guide.summary.strip() or guide.title
+        return [("", f"Guide d'orientation TchadElan — {guide.title} : {body}")]
+
+    chunks: list[tuple[str, str]] = []
+    prefix = f"Guide d'orientation TchadElan — {guide.title} ({guide.get_category_display()}) : "
+    buf = guide.summary.strip()
+    for para in paragraphs:
+        candidate = f"{buf}\n{para}".strip() if buf else para
+        if len(candidate) > 850 and buf and len(chunks) < 2:
+            chunks.append(("", f"{prefix}{buf}"))
+            buf = para
+        else:
+            buf = candidate
+    if buf:
+        chunks.append(("", f"{prefix}{buf[:950]}"))
+    return chunks[:3]
+
+
 @transaction.atomic
 def reindex_knowledge_base(provider: AIProvider | None = None) -> dict[str, int]:
     """Indexe uniquement les fiches publiées et vérifiées <= 18 mois ; désactive le reste."""
@@ -136,6 +159,28 @@ def reindex_knowledge_base(provider: AIProvider | None = None) -> dict[str, int]
 
     for school in School.objects.prefetch_related("school_programs__program").all():
         _upsert_entity(SourceEntityType.SCHOOL, school, school.name, _build_school_chunks(school))
+
+    for guide in GuideResource.objects.filter(is_published=True):
+        for idx, (zone, content) in enumerate(_build_guide_chunks(guide)):
+            embedding = ai.embed(content, task_type="RETRIEVAL_DOCUMENT")
+            KnowledgeChunk.objects.update_or_create(
+                entity_type=SourceEntityType.GUIDE,
+                entity_id=guide.id,
+                chunk_index=idx,
+                defaults={
+                    "entity_slug": guide.slug,
+                    "source_title": guide.title,
+                    "source_label": "Guide officiel TchadElan",
+                    "zone": zone,
+                    "confidence_level": ConfidenceLevel.HIGH,
+                    "verified_at": guide.updated_at,
+                    "content": content,
+                    "embedding": embedding,
+                    "is_active": True,
+                },
+            )
+            active_keys.add((SourceEntityType.GUIDE, guide.id, idx))
+            indexed_chunks += 1
 
     deactivated = 0
     for chunk in KnowledgeChunk.objects.filter(is_active=True):
