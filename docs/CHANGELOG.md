@@ -94,3 +94,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 
 ### Added — 2026-12-09 (Mobile V1 100 % — `V1-MOB-05`, `V1-MOB-06`, `V1-MOB-07`)
 - Achèvement complet de l'application Flutter (`mobile/`) : Débouchés & cache hors-ligne (`EF-18`), Dossiers & consentement parental mineurs (`EF-16` / `EF-17`), Profil évolutif & historique (`EF-15`) — `flutter analyze` (`0` issue) et `27` tests verts.
+
+### Added & Changed — 2026-12-10 (`V1-OPS-01` Catalogue V1 complet, indexation Guides & RAG intelligent)
+- Commande idempotente [`seed_v1_catalog`](../backend/apps/knowledge/management/commands/seed_v1_catalog.py) : **20 filières**, **26 métiers**, **18 établissements neutres** (Tchad, Afrique, Europe), **48 offres `SchoolProgram`** et **8 guides `EF-17`**.
+- Extension du RAG (`apps/chat/models.py` + migration `0003_alter_knowledgechunk_entity_type`, `apps/chat/indexing.py`) pour indexer les `GuideResource` publiés (`SourceEntityType.GUIDE`).
+- Durcissement & fluidité du conseiller IA (`apps/chat/services.py`) : salutations/remerciements (`detect_smalltalk_or_meta`) sans blocage `EF-23`, `top_k=6`, `SYSTEM_PROMPT` enrichi synthétisant toutes sources vérifiées + profil anonyme tout en gardant `[HORS_BASE]` strict, seuil calibré à `0.56` (`25 passed` dont eval RAG 100 questions).

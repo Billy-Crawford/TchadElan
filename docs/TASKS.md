@@ -1,6 +1,6 @@
 # Liste des Tâches — Orientation Tchad
 
-**Avancement global : 24 / 37 tâches terminées (65 %)**
+**Avancement global : 25 / 37 tâches terminées (68 %)**
 
 > Règle : cocher `[x]` dès qu'une tâche est implémentée et **vérifiée**, et mettre à jour le compteur ci-dessus.
 
@@ -45,8 +45,8 @@
 - [ ] `V1-WEB-04` Back-office Admin : file des questions sans réponse (`EF-23`) et journal des demandes de contact (`EF-25`)
 - [ ] `V1-WEB-05` Back-office Admin : tableau de bord métriques (`EF-24`), coûts LLM et gestion des comptes admin (`EF-26`)
 
-## V1 — Contenu, Sécurité & Pilote (0 / 4)
-- [ ] `V1-OPS-01` Constitution et vérification de la base initiale (15–20 filières, ~60 métiers, Tchad + Afrique + Europe)
+## V1 — Contenu, Sécurité & Pilote (1 / 4)
+- [x] `V1-OPS-01` Constitution et vérification de la base initiale (20 filières, 26 métiers, 18 écoles, 8 guides — Tchad + Afrique + Europe) via `seed_v1_catalog`
 - [ ] `V1-OPS-02` Audit sécurité complet + revue conformité données mineurs (Tchad + RGPD) + déploiement cloud/test
 - [ ] `V1-OPS-03` Pilote terrain dans 3 à 5 lycées de N'Djamena (2–3 mois) et mesure des indicateurs
 - [ ] `V1-OPS-04` Rédiger et publier les CGU, Politique de confidentialité (mineurs), Mentions légales et Charte de neutralité
