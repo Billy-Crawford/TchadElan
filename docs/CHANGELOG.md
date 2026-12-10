@@ -99,3 +99,6 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Cha
 - Commande idempotente [`seed_v1_catalog`](../backend/apps/knowledge/management/commands/seed_v1_catalog.py) : **20 filières**, **26 métiers**, **18 établissements neutres** (Tchad, Afrique, Europe), **48 offres `SchoolProgram`** et **8 guides `EF-17`**.
 - Extension du RAG (`apps/chat/models.py` + migration `0003_alter_knowledgechunk_entity_type`, `apps/chat/indexing.py`) pour indexer les `GuideResource` publiés (`SourceEntityType.GUIDE`).
 - Durcissement & fluidité du conseiller IA (`apps/chat/services.py`) : salutations/remerciements (`detect_smalltalk_or_meta`) sans blocage `EF-23`, `top_k=6`, `SYSTEM_PROMPT` enrichi synthétisant toutes sources vérifiées + profil anonyme tout en gardant `[HORS_BASE]` strict, seuil calibré à `0.56` (`25 passed` dont eval RAG 100 questions).
+
+### Changed — 2026-12-10 (Refonte Mobile v3.0 — 100 % Apple HIG sans Stitch)
+- Refonte visuelle intégrale de l'application Flutter (`mobile/`) avec abandon total de Stitch au profit d'un design Apple HIG (`MOB-ADR-003`) ancré sur les couleurs exactes du logo TchadÉlan (`#0B1F44`, `#F7A51C`, `#E13542`, `#F6F7FA`), nouvelles primitives (`HorizonSegmentedControl`, `HorizonGroupedSection`, `HorizonSimpleMarkdown`, `HorizonSheetHeader`) et reconstruction de tous les écrans.
