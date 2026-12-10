@@ -17,6 +17,7 @@ from rest_framework.exceptions import APIException
 
 from apps.accounts.models import EmailVerificationToken, User, UserRole
 from apps.accounts.validators import normalize_phone_e164
+from config.email_backends import EmailDeliveryError
 
 logger = logging.getLogger(__name__)
 
@@ -49,19 +50,35 @@ def create_and_send_verification_token(user: User) -> str:
     )
 
     activation_url = f"{settings.FRONTEND_URL.rstrip('/')}/verify-email?token={raw_token}"
-    send_mail(
-        subject="Activez votre compte TchadElan",
-        message=(
-            f"Bonjour {user.first_name},\n\n"
-            "Merci de vous être inscrit(e) sur TchadElan.\n"
-            f"Cliquez sur ce lien pour activer votre adresse e-mail :\n{activation_url}\n\n"
-            f"Ce lien expire dans {ttl_hours} heures.\n"
-            "L'équipe TchadElan"
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[user.email],
-        fail_silently=False,
-    )
+    try:
+        send_mail(
+            subject="Activez votre compte TchadElan",
+            message=(
+                f"Bonjour {user.first_name},\n\n"
+                "Merci de vous être inscrit(e) sur TchadElan.\n"
+                f"Cliquez sur ce lien pour activer votre adresse e-mail :\n{activation_url}\n\n"
+                f"Code d'activation mobile :\n{raw_token}\n\n"
+                f"Ce lien expire dans {ttl_hours} heures.\n"
+                "L'équipe TchadElan"
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+    except (EmailDeliveryError, OSError, TimeoutError) as exc:
+        logger.error(
+            "Verification email delivery failed for user_id=%s error_type=%s",
+            user.id,
+            type(exc).__name__,
+        )
+        raise AuthenticationServiceError(
+            detail=(
+                "Impossible d'envoyer l'e-mail d'activation pour le moment. "
+                "Réessaie dans quelques instants."
+            ),
+            code="email_delivery_error",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+        ) from None
     logger.info("Verification email dispatched for user_id=%s", user.id)
     return raw_token
 

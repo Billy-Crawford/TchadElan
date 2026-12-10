@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import importlib
+import json
+import urllib.error
 from io import BytesIO
 
 import pytest
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.core.mail import EmailMultiAlternatives
 from rest_framework.test import APIClient
 
+from config.email_backends import BrevoApiEmailBackend, EmailDeliveryError
 from config.storage import CloudinaryMediaStorage
 
 
@@ -69,6 +73,7 @@ def test_prod_settings_render_proxy_and_hostname(monkeypatch) -> None:
     monkeypatch.setenv("DJANGO_SECRET_KEY", "prod-test-secret-key-at-least-32-chars")
     monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "tchadelan-api.onrender.com")
     monkeypatch.setenv("EMAIL_HOST_USER", "brevo-user@example.td")
+    monkeypatch.delenv("BREVO_API_KEY", raising=False)
 
     import config.settings.prod as prod_settings
 
@@ -78,6 +83,89 @@ def test_prod_settings_render_proxy_and_hostname(monkeypatch) -> None:
     assert "tchadelan-api.onrender.com" in reloaded.ALLOWED_HOSTS
     assert "https://tchadelan-api.onrender.com" in reloaded.CSRF_TRUSTED_ORIGINS
     assert reloaded.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend"
+
+
+def test_prod_settings_prefers_brevo_api_over_smtp(monkeypatch) -> None:
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "prod-test-secret-key-at-least-32-chars")
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-test-secret")
+    monkeypatch.setenv("EMAIL_HOST_USER", "brevo-user@example.td")
+
+    import config.settings.prod as prod_settings
+
+    reloaded = importlib.reload(prod_settings)
+    assert reloaded.EMAIL_BACKEND == "config.email_backends.BrevoApiEmailBackend"
+
+
+def test_brevo_api_email_backend_sends_https_and_hides_secret(monkeypatch) -> None:
+    captured_requests: list[tuple[str, str, dict[str, str], dict[str, object]]] = []
+
+    class _FakeHttpResponse:
+        status = 201
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    def _fake_urlopen(req, timeout=15):
+        headers_lower = {k.lower(): v for k, v in req.header_items()}
+        captured_requests.append(
+            (
+                req.full_url,
+                req.get_method(),
+                headers_lower,
+                json.loads(req.data.decode("utf-8")),
+            )
+        )
+        return _FakeHttpResponse()
+
+    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen)
+
+    backend = BrevoApiEmailBackend(
+        api_key="xkeysib-secret-do-not-leak",
+        api_url="https://api.brevo.com/v3/smtp/email",
+        timeout=10,
+    )
+    msg = EmailMultiAlternatives(
+        subject="Activez votre compte TchadElan",
+        body="Bonjour Moussa",
+        from_email="TchadElan <billy6joecobra@gmail.com>",
+        to=["moussa@example.td"],
+    )
+    msg.attach_alternative("<p>Bonjour Moussa</p>", "text/html")
+
+    sent = backend.send_messages([msg])
+    assert sent == 1
+    assert len(captured_requests) == 1
+    url, method, headers, payload = captured_requests[0]
+    assert url == "https://api.brevo.com/v3/smtp/email"
+    assert method == "POST"
+    assert headers["api-key"] == "xkeysib-secret-do-not-leak"
+    assert payload["sender"] == {"name": "TchadElan", "email": "billy6joecobra@gmail.com"}
+    assert payload["to"] == [{"email": "moussa@example.td"}]
+    assert payload["subject"] == "Activez votre compte TchadElan"
+    assert payload["textContent"] == "Bonjour Moussa"
+    assert payload["htmlContent"] == "<p>Bonjour Moussa</p>"
+
+    def _failing_urlopen(req, timeout=15):
+        raise urllib.error.HTTPError(
+            req.full_url, 401, "Unauthorized", hdrs=None, fp=None
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", _failing_urlopen)
+    with pytest.raises(EmailDeliveryError) as exc_info:
+        backend.send_messages([msg])
+    assert exc_info.value.__cause__ is None
+    assert "xkeysib-secret-do-not-leak" not in str(exc_info.value)
+
+    def _timeout_urlopen(req, timeout=15):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", _timeout_urlopen)
+    with pytest.raises(EmailDeliveryError) as timeout_exc:
+        backend.send_messages([msg])
+    assert timeout_exc.value.__cause__ is None
 
 
 @pytest.mark.django_db

@@ -182,3 +182,15 @@ def test_asgi_loads_dev_settings_without_https_redirect(monkeypatch, tmp_path) -
     monkeypatch.delenv("DJANGO_SETTINGS_MODULE", raising=False)
     env_mod.load_project_dotenv()
     assert env_mod.environ.os.environ.get("DJANGO_SETTINGS_MODULE") == "config.settings.dev"
+
+
+def test_register_email_delivery_failure_returns_502_and_rolls_back_user(monkeypatch) -> None:
+    def _failing_send_mail(*args, **kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("apps.accounts.services.send_mail", _failing_send_mail)
+    client = APIClient()
+    resp = client.post("/api/v1/auth/register/", _register_payload(), format="json")
+    assert resp.status_code == 502
+    assert resp.json()["code"] == "email_delivery_error"
+    assert User.objects.filter(email="moussa.ali@example.td").count() == 0
