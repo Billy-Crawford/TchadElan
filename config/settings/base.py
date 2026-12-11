@@ -14,6 +14,7 @@ env = environ.Env(
     ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
     CORS_ALLOWED_ORIGINS=(list, ["http://localhost:3000", "http://127.0.0.1:3000"]),
     EMAIL_VERIFICATION_TTL_HOURS=(int, 24),
+    EMAIL_VERIFICATION_TTL_MINUTES=(int, 15),
     TERMS_CURRENT_VERSION=(str, "2026-v1"),
 )
 
@@ -165,6 +166,7 @@ STORAGES = {
 # Règles métier TchadElan
 TERMS_CURRENT_VERSION = env("TERMS_CURRENT_VERSION")
 EMAIL_VERIFICATION_TTL_HOURS = env("EMAIL_VERIFICATION_TTL_HOURS")
+EMAIL_VERIFICATION_TTL_MINUTES = env("EMAIL_VERIFICATION_TTL_MINUTES")
 
 # IA / RAG Strict (Conseiller d'orientation)
 LLM_PROVIDER = env("LLM_PROVIDER", default="mock")

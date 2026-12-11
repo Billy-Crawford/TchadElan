@@ -89,7 +89,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 
 class EmailVerificationToken(models.Model):
-    """Jeton signé à usage unique pour activer une adresse e-mail."""
+    """Code de vérification HMAC à usage unique pour activer une adresse e-mail."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -98,6 +98,7 @@ class EmailVerificationToken(models.Model):
         related_name="email_verification_tokens",
     )
     token_hash = models.CharField(max_length=64, unique=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

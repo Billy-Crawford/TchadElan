@@ -23,7 +23,7 @@ from apps.accounts.services import (
     authenticate_user,
     register_student,
     resend_verification_email,
-    verify_email_token,
+    verify_email_code,
 )
 
 
@@ -63,14 +63,17 @@ class VerifyEmailView(AuthThrottleMixin, APIView):
 
     @extend_schema(
         tags=["Authentification"],
-        summary="Activation de l'adresse e-mail via jeton",
+        summary="Activation de l'adresse e-mail via code à 6 chiffres",
         request=VerifyEmailSerializer,
         responses={200: UserSerializer},
     )
     def post(self, request) -> Response:
         serializer = VerifyEmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = verify_email_token(serializer.validated_data["token"])
+        user = verify_email_code(
+            email=serializer.validated_data["email"],
+            code=serializer.validated_data["code"],
+        )
         return Response(UserSerializer(user).data, status=status.HTTP_200_OK)
 
 
@@ -80,7 +83,7 @@ class ResendVerificationView(AuthThrottleMixin, APIView):
 
     @extend_schema(
         tags=["Authentification"],
-        summary="Renvoi du lien d'activation e-mail",
+        summary="Renvoi du code d'activation e-mail à 6 chiffres",
         request=ResendVerificationSerializer,
         responses={200: MessageResponseSerializer},
     )
@@ -92,7 +95,7 @@ class ResendVerificationView(AuthThrottleMixin, APIView):
             {
                 "detail": (
                     "Si un compte non activé correspond à cette adresse, "
-                    "un e-mail d'activation vient d'être envoyé."
+                    "un code d'activation à 6 chiffres vient d'être envoyé."
                 )
             },
             status=status.HTTP_200_OK,

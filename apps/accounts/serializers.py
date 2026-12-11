@@ -69,7 +69,13 @@ class RegisterSerializer(serializers.Serializer):
 
 
 class VerifyEmailSerializer(serializers.Serializer):
-    token = serializers.CharField()
+    email = serializers.EmailField()
+    code = serializers.RegexField(
+        regex=r"^\d{6}$",
+        error_messages={
+            "invalid": "Le code d'activation doit contenir exactement 6 chiffres.",
+        },
+    )
 
 
 class ResendVerificationSerializer(serializers.Serializer):

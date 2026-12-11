@@ -1,7 +1,7 @@
 """Tests d'intégration pour l'authentification, l'activation e-mail et le schéma OpenAPI."""
 
+import re
 from datetime import timedelta
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from django.core import mail
@@ -13,12 +13,11 @@ from apps.accounts.models import EmailVerificationToken, User
 pytestmark = pytest.mark.django_db
 
 
-def _extract_token_from_email(body: str) -> str:
-    for token_candidate in body.split():
-        if "token=" in token_candidate:
-            parsed = urlparse(token_candidate)
-            return parse_qs(parsed.query)["token"][0]
-    raise AssertionError("Jeton d'activation introuvable dans l'e-mail.")
+def _extract_code_from_email(body: str) -> str:
+    match = re.search(r"\b(\d{6})\b", body)
+    if not match:
+        raise AssertionError("Code d'activation à 6 chiffres introuvable dans l'e-mail.")
+    return match.group(1)
 
 
 def _register_payload(**overrides) -> dict:
@@ -89,14 +88,23 @@ def test_full_free_auth_lifecycle_email_and_phone_login() -> None:
     assert blocked.status_code == 403
     assert blocked.json()["code"] == "email_not_verified"
 
-    # 3. Activation via le jeton reçu par e-mail
-    raw_token = _extract_token_from_email(mail.outbox[0].body)
-    verify = client.post("/api/v1/auth/verify-email/", {"token": raw_token}, format="json")
+    # 3. Activation via le code à 6 chiffres reçu par e-mail
+    code = _extract_code_from_email(mail.outbox[0].body)
+    assert code in mail.outbox[0].subject
+    verify = client.post(
+        "/api/v1/auth/verify-email/",
+        {"email": "moussa.ali@example.td", "code": code},
+        format="json",
+    )
     assert verify.status_code == 200
     assert verify.json()["is_email_verified"] is True
 
     # Réutilisation interdite
-    reuse = client.post("/api/v1/auth/verify-email/", {"token": raw_token}, format="json")
+    reuse = client.post(
+        "/api/v1/auth/verify-email/",
+        {"email": "moussa.ali@example.td", "code": code},
+        format="json",
+    )
     assert reuse.status_code == 400
 
     # 4. Login par e-mail et par numéro de téléphone tchadien
@@ -138,11 +146,16 @@ def test_full_free_auth_lifecycle_email_and_phone_login() -> None:
 def test_expired_token_and_resend_anti_enumeration() -> None:
     client = APIClient()
     client.post("/api/v1/auth/register/", _register_payload(), format="json")
-    raw_token = _extract_token_from_email(mail.outbox[0].body)
+    code = _extract_code_from_email(mail.outbox[0].body)
 
     EmailVerificationToken.objects.update(expires_at=timezone.now() - timedelta(minutes=1))
-    expired = client.post("/api/v1/auth/verify-email/", {"token": raw_token}, format="json")
+    expired = client.post(
+        "/api/v1/auth/verify-email/",
+        {"email": "moussa.ali@example.td", "code": code},
+        format="json",
+    )
     assert expired.status_code == 400
+    assert expired.json()["code"] == "verification_code_expired"
 
     # Renvoi sur e-mail inconnu doit rester 200 sans envoyer de mail
     mail.outbox.clear()
@@ -154,7 +167,7 @@ def test_expired_token_and_resend_anti_enumeration() -> None:
     assert unknown_resend.status_code == 200
     assert len(mail.outbox) == 0
 
-    # Renvoi sur compte non activé envoie un nouveau jeton
+    # Renvoi sur compte non activé envoie un nouveau code à 6 chiffres
     known_resend = client.post(
         "/api/v1/auth/resend-verification/",
         {"email": "moussa.ali@example.td"},
@@ -162,6 +175,66 @@ def test_expired_token_and_resend_anti_enumeration() -> None:
     )
     assert known_resend.status_code == 200
     assert len(mail.outbox) == 1
+
+
+def test_verification_code_locks_after_five_failed_attempts() -> None:
+    client = APIClient()
+    client.post("/api/v1/auth/register/", _register_payload(), format="json")
+    real_code = _extract_code_from_email(mail.outbox[0].body)
+    wrong_code = "000000" if real_code != "000000" else "999999"
+
+    for _ in range(4):
+        resp = client.post(
+            "/api/v1/auth/verify-email/",
+            {"email": "moussa.ali@example.td", "code": wrong_code},
+            format="json",
+        )
+        assert resp.status_code == 400
+        assert resp.json()["code"] == "invalid_verification_code"
+
+    fifth = client.post(
+        "/api/v1/auth/verify-email/",
+        {"email": "moussa.ali@example.td", "code": wrong_code},
+        format="json",
+    )
+    assert fifth.status_code == 400
+    assert fifth.json()["code"] == "verification_attempts_exceeded"
+
+    # Le vrai code précédent est désormais invalidé définitivement
+    after_lock = client.post(
+        "/api/v1/auth/verify-email/",
+        {"email": "moussa.ali@example.td", "code": real_code},
+        format="json",
+    )
+    assert after_lock.status_code == 400
+
+    # Un renvoi génère un nouveau code valide
+    mail.outbox.clear()
+    resend = client.post(
+        "/api/v1/auth/resend-verification/",
+        {"email": "moussa.ali@example.td"},
+        format="json",
+    )
+    assert resend.status_code == 200
+    new_code = _extract_code_from_email(mail.outbox[0].body)
+    ok = client.post(
+        "/api/v1/auth/verify-email/",
+        {"email": "moussa.ali@example.td", "code": new_code},
+        format="json",
+    )
+    assert ok.status_code == 200
+    assert ok.json()["is_email_verified"] is True
+
+
+def test_verification_code_rejects_invalid_format() -> None:
+    client = APIClient()
+    for bad_code in ("abc", "12345", "1234567"):
+        resp = client.post(
+            "/api/v1/auth/verify-email/",
+            {"email": "moussa.ali@example.td", "code": bad_code},
+            format="json",
+        )
+        assert resp.status_code == 400
 
 
 def test_asgi_loads_dev_settings_without_https_redirect(monkeypatch, tmp_path) -> None:
