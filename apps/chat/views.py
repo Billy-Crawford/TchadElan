@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
@@ -34,6 +35,8 @@ from apps.chat.serializers import (
     UnansweredUpdateSerializer,
 )
 from apps.chat.services import ask_counselor, ask_counselor_stream
+
+logger = logging.getLogger(__name__)
 
 
 @extend_schema(tags=["Conseiller IA (RAG)"])
@@ -144,6 +147,19 @@ class ChatAskStreamView(APIView):
                     )
             except APIException as exc:
                 err_payload = {"detail": str(exc.detail), "code": exc.get_codes()}
+                yield (
+                    "event: error\n"
+                    f"data: {json.dumps(err_payload, ensure_ascii=False)}\n\n"
+                )
+            except Exception:
+                logger.exception("Unexpected error in SSE chat stream")
+                err_payload = {
+                    "detail": (
+                        "Le service de conseiller IA est momentanément indisponible. "
+                        "Réessaie dans quelques instants."
+                    ),
+                    "code": "ai_stream_error",
+                }
                 yield (
                     "event: error\n"
                     f"data: {json.dumps(err_payload, ensure_ascii=False)}\n\n"

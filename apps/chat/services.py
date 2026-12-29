@@ -63,8 +63,9 @@ SYSTEM_PROMPT = (
     "RÈGLES STRICTES NON NÉGOCIABLES :\n"
     "1. Réponds EXCLUSIVEMENT à partir des extraits du bloc <SOURCES_VERIFIEES>. "
     "N'invente JAMAIS de débouché, coût, salaire, bourse, école ou condition d'admission. "
-    "Si <SOURCES_VERIFIEES> ne contient PAS la réponse pertinente à <QUESTION_ELEVE>, "
-    f"réponds UNIQUEMENT par le jeton exact {LLM_REFUSAL_SENTINEL} sans rien ajouter.\n"
+    "Si <SOURCES_VERIFIEES> ne contient PAS la réponse pertinente à <QUESTION_ELEVE> "
+    "(ex. pays non couvert, salaire absent, question hors orientation), réponds UNIQUEMENT par "
+    f"le jeton exact {LLM_REFUSAL_SENTINEL} sans rien ajouter, ni piste de substitution.\n"
     "2. Synthétise intelligemment toutes les fiches pertinentes (filières, métiers, "
     "établissements et guides d'orientation) et adapte tes recommandations au profil "
     "anonyme <PROFIL_ANONYME> (série du Bac, matières fortes, budget FCFA, mobilité).\n"
@@ -166,6 +167,22 @@ def strip_pii_from_text(text: str) -> str:
     masked = _EMAIL_RE.sub("[email_masque]", text)
     masked = _PHONE_RE.sub("[telephone_masque]", masked)
     return masked.strip()
+
+
+_UNGROUNDED_REFUSAL_PATTERNS = (
+    r"ne dispose d['’]aucune information",
+    r"ne dispose pas (?:encore )?d['’]information",
+    r"pas d['’]information(?:s)?(?: v[eé]rifi[eé]e(?:s)?)? dans mes sources",
+    r"aucune information(?: v[eé]rifi[eé]e)? dans (?:ma base|mes sources)",
+    r"hors de ma base(?: de connaissances)?",
+    r"pas document[eé](?:e|s)? dans mes sources",
+    r"ne figure(?:nt)? pas dans (?:ma base|mes sources)",
+)
+
+
+def _looks_like_ungrounded_refusal(text: str) -> bool:
+    lowered = text.lower()
+    return any(re.search(pattern, lowered) for pattern in _UNGROUNDED_REFUSAL_PATTERNS)
 
 
 def detect_distress(text: str) -> bool:
@@ -295,7 +312,17 @@ def _ensure_citations_footer(answer_text: str, citations: list[dict[str, object]
     return f"{answer_text.rstrip()}\n\nSources vérifiées : {refs}."
 
 
-def _check_and_increment_daily_quota(user: User) -> int:
+def _ensure_daily_quota_available(user: User) -> int:
+    limit = int(getattr(settings, "CHAT_DAILY_MESSAGE_LIMIT", 20))
+    today = timezone.localdate()
+    usage = DailyChatUsage.objects.filter(user=user, usage_date=today).first()
+    used = usage.message_count if usage is not None else 0
+    if used >= limit:
+        raise ChatQuotaExceededError(limit)
+    return max(0, limit - (used + 1))
+
+
+def _consume_daily_quota(user: User) -> int:
     limit = int(getattr(settings, "CHAT_DAILY_MESSAGE_LIMIT", 20))
     today = timezone.localdate()
     usage, _ = DailyChatUsage.objects.get_or_create(
@@ -303,15 +330,54 @@ def _check_and_increment_daily_quota(user: User) -> int:
         usage_date=today,
         defaults={"message_count": 0},
     )
-    if usage.message_count >= limit:
-        raise ChatQuotaExceededError(limit)
     DailyChatUsage.objects.filter(pk=usage.pk).update(message_count=F("message_count") + 1)
     return max(0, limit - (usage.message_count + 1))
 
 
+def _persist_turn_messages(
+    *,
+    user: User,
+    conversation: ChatConversation,
+    raw_question: str,
+    role_content: str,
+    citations: list[dict[str, object]] | None = None,
+    is_refusal: bool = False,
+    flagged_distress: bool = False,
+    max_similarity: float | None = None,
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    estimated_cost_usd: Decimal = Decimal("0.000000"),
+    latency_ms: int = 0,
+) -> tuple[ChatMessage, int]:
+    with transaction.atomic():
+        remaining = _consume_daily_quota(user)
+        ChatMessage.objects.create(
+            conversation=conversation,
+            role=MessageRole.USER,
+            content=raw_question,
+        )
+        conversation.save(update_fields=["updated_at"])
+        msg = ChatMessage.objects.create(
+            conversation=conversation,
+            role=MessageRole.ASSISTANT,
+            content=role_content,
+            citations=citations or [],
+            is_refusal=is_refusal,
+            flagged_distress=flagged_distress,
+            max_similarity=max_similarity,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            estimated_cost_usd=estimated_cost_usd,
+            latency_ms=latency_ms,
+        )
+    return msg, remaining
+
+
 def _record_ef23_refusal(
     *,
+    user: User,
     conversation: ChatConversation,
+    raw_question: str,
     sanitized_question: str,
     anon_context: dict[str, object],
     max_similarity: float,
@@ -319,24 +385,26 @@ def _record_ef23_refusal(
     tokens_out: int = 0,
     estimated_cost_usd: Decimal = Decimal("0.000000"),
     latency_ms: int = 0,
-) -> ChatMessage:
-    UnansweredQuestion.objects.create(
-        question_text=sanitized_question,
-        anonymous_profile_context=anon_context,
-        max_similarity=round(max_similarity, 4),
-    )
-    return ChatMessage.objects.create(
-        conversation=conversation,
-        role=MessageRole.ASSISTANT,
-        content=REFUSAL_TEMPLATE,
-        citations=[],
-        is_refusal=True,
-        max_similarity=round(max_similarity, 4),
-        tokens_in=tokens_in,
-        tokens_out=tokens_out,
-        estimated_cost_usd=estimated_cost_usd,
-        latency_ms=latency_ms,
-    )
+) -> tuple[ChatMessage, int]:
+    with transaction.atomic():
+        UnansweredQuestion.objects.create(
+            question_text=sanitized_question,
+            anonymous_profile_context=anon_context,
+            max_similarity=round(max_similarity, 4),
+        )
+        return _persist_turn_messages(
+            user=user,
+            conversation=conversation,
+            raw_question=raw_question,
+            role_content=REFUSAL_TEMPLATE,
+            citations=[],
+            is_refusal=True,
+            max_similarity=round(max_similarity, 4),
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            estimated_cost_usd=estimated_cost_usd,
+            latency_ms=latency_ms,
+        )
 
 
 def _prepare_rag_turn(
@@ -346,33 +414,27 @@ def _prepare_rag_turn(
     question_text: str,
     provider: AIProvider,
 ) -> dict[str, object]:
-    remaining_quota = _check_and_increment_daily_quota(user)
+    remaining_quota = _ensure_daily_quota_available(user)
+    raw_question = question_text.strip()
     sanitized_question = strip_pii_from_text(question_text)
 
-    ChatMessage.objects.create(
-        conversation=conversation,
-        role=MessageRole.USER,
-        content=question_text.strip(),
-    )
-    conversation.save(update_fields=["updated_at"])
-
     if detect_distress(sanitized_question):
-        msg = ChatMessage.objects.create(
+        msg, remaining_quota = _persist_turn_messages(
+            user=user,
             conversation=conversation,
-            role=MessageRole.ASSISTANT,
-            content=DISTRESS_RESPONSE,
+            raw_question=raw_question,
+            role_content=DISTRESS_RESPONSE,
             flagged_distress=True,
         )
         return {"direct_message": msg, "remaining_quota": remaining_quota}
 
     smalltalk_reply = detect_smalltalk_or_meta(sanitized_question)
     if smalltalk_reply is not None:
-        msg = ChatMessage.objects.create(
+        msg, remaining_quota = _persist_turn_messages(
+            user=user,
             conversation=conversation,
-            role=MessageRole.ASSISTANT,
-            content=smalltalk_reply,
-            citations=[],
-            is_refusal=False,
+            raw_question=raw_question,
+            role_content=smalltalk_reply,
         )
         return {"direct_message": msg, "remaining_quota": remaining_quota}
 
@@ -385,8 +447,10 @@ def _prepare_rag_turn(
     max_similarity = candidates[0][1] if candidates else 0.0
 
     if not eligible:
-        msg = _record_ef23_refusal(
+        msg, remaining_quota = _record_ef23_refusal(
+            user=user,
             conversation=conversation,
+            raw_question=raw_question,
             sanitized_question=sanitized_question,
             anon_context=anon_context,
             max_similarity=max_similarity,
@@ -405,6 +469,7 @@ def _prepare_rag_turn(
         "citations": citations,
         "max_similarity": round(max_similarity, 4),
         "user_prompt": user_prompt,
+        "raw_question": raw_question,
         "sanitized_question": sanitized_question,
         "anon_context": anon_context,
     }
@@ -432,10 +497,17 @@ def ask_counselor(
 
     llm_resp = ai.generate(system_prompt=SYSTEM_PROMPT, user_prompt=str(prep["user_prompt"]))
     latency_ms = int((time.monotonic() - t0) * 1000)
+    raw_text = llm_resp.text.strip()
 
-    if llm_resp.text.strip().startswith(LLM_REFUSAL_SENTINEL):
-        msg = _record_ef23_refusal(
+    if (
+        not raw_text
+        or raw_text.startswith(LLM_REFUSAL_SENTINEL)
+        or _looks_like_ungrounded_refusal(raw_text)
+    ):
+        return _record_ef23_refusal(
+            user=user,
             conversation=conversation,
+            raw_question=str(prep["raw_question"]),
             sanitized_question=str(prep["sanitized_question"]),
             anon_context=dict(prep["anon_context"]),
             max_similarity=float(prep["max_similarity"]),
@@ -444,17 +516,17 @@ def ask_counselor(
             estimated_cost_usd=llm_resp.estimated_cost_usd,
             latency_ms=latency_ms,
         )
-        return msg, int(prep["remaining_quota"])
 
     citations = list(prep["citations"])
     final_text = _ensure_citations_footer(llm_resp.text, citations)
 
-    msg = ChatMessage.objects.create(
+    msg, remaining = _persist_turn_messages(
+        user=user,
         conversation=conversation,
-        role=MessageRole.ASSISTANT,
-        content=final_text,
+        raw_question=str(prep["raw_question"]),
+        role_content=final_text,
         citations=citations,
-        max_similarity=prep["max_similarity"],
+        max_similarity=float(prep["max_similarity"]),
         tokens_in=llm_resp.tokens_in,
         tokens_out=llm_resp.tokens_out,
         estimated_cost_usd=llm_resp.estimated_cost_usd,
@@ -466,7 +538,7 @@ def ask_counselor(
         len(citations),
         latency_ms,
     )
-    return msg, int(prep["remaining_quota"])
+    return msg, remaining
 
 
 def ask_counselor_stream(
@@ -529,10 +601,18 @@ def ask_counselor_stream(
 
     raw_answer = "".join(chunks_acc)
     latency_ms = int((time.monotonic() - t0) * 1000)
+    is_prose_refusal = _looks_like_ungrounded_refusal(raw_answer)
 
-    if is_sentinel_refusal or raw_answer.strip().startswith(LLM_REFUSAL_SENTINEL):
-        msg = _record_ef23_refusal(
+    if (
+        not raw_answer.strip()
+        or is_sentinel_refusal
+        or raw_answer.strip().startswith(LLM_REFUSAL_SENTINEL)
+        or is_prose_refusal
+    ):
+        msg, remaining = _record_ef23_refusal(
+            user=user,
             conversation=conversation,
+            raw_question=str(prep["raw_question"]),
             sanitized_question=str(prep["sanitized_question"]),
             anon_context=dict(prep["anon_context"]),
             max_similarity=float(prep["max_similarity"]),
@@ -540,16 +620,17 @@ def ask_counselor_stream(
             tokens_out=max(len(raw_answer) // 4, 1),
             latency_ms=latency_ms,
         )
-        yield ("delta", {"text": REFUSAL_TEMPLATE})
-        yield (
-            "done",
-            {
-                "message_id": str(msg.id),
-                "is_refusal": True,
-                "flagged_distress": False,
-                "remaining_daily_quota": remaining,
-            },
-        )
+        if not flushed:
+            yield ("delta", {"text": REFUSAL_TEMPLATE})
+        done_payload: dict[str, object] = {
+            "message_id": str(msg.id),
+            "is_refusal": True,
+            "flagged_distress": False,
+            "remaining_daily_quota": remaining,
+        }
+        if flushed:
+            done_payload["replace_content"] = REFUSAL_TEMPLATE
+        yield ("done", done_payload)
         return
 
     if not flushed and prefix_buf:
@@ -560,15 +641,15 @@ def ask_counselor_stream(
     if final_text != raw_answer:
         yield ("delta", {"text": final_text[len(raw_answer) :]})
 
-    msg = ChatMessage.objects.create(
+    msg, remaining = _persist_turn_messages(
+        user=user,
         conversation=conversation,
-        role=MessageRole.ASSISTANT,
-        content=final_text,
+        raw_question=str(prep["raw_question"]),
+        role_content=final_text,
         citations=citations,
-        max_similarity=prep["max_similarity"],
+        max_similarity=float(prep["max_similarity"]),
         tokens_in=max(len(str(prep["user_prompt"])) // 4, 1),
         tokens_out=max(len(final_text) // 4, 1),
-        estimated_cost_usd=Decimal("0.000000"),
         latency_ms=latency_ms,
     )
     yield ("citations", {"citations": citations})

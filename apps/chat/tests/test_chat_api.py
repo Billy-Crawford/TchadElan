@@ -333,6 +333,8 @@ def test_gemini_api_error_returns_safe_502_without_leaking_secrets(monkeypatch) 
     assert "event: error" in raw_sse
     assert "ai_provider_error" in raw_sse
     assert "AIzaSyFakeSecretValueNeverLeak" not in raw_sse
+    assert ChatMessage.objects.filter(conversation_id=conv_id).count() == 0
+    assert DailyChatUsage.objects.filter(user=student).count() == 0
 
 
 def test_distress_despair_detection_and_llm_refusal_sentinel_ef23(monkeypatch) -> None:
@@ -481,3 +483,92 @@ def test_seed_v1_catalog_idempotent_guides_indexed_and_smalltalk() -> None:
     guide_msg = guide_resp.json()["message"]
     assert guide_msg["is_refusal"] is False
     assert any(c["entity_type"] == SourceEntityType.GUIDE for c in guide_msg["citations"])
+
+
+def test_steven_feedback_chat_three_cases_and_stream_failure_safety(monkeypatch) -> None:
+    _seed_sample_programs()
+    reindex_knowledge_base(provider=MockAIProvider())
+    student = _create_student()
+    client = _client_for(student)
+    conv_id = client.post("/api/v1/chat/conversations/", {}, format="json").json()["id"]
+
+    # Cas 1 : question couverte -> réponse sourcée + date + zone
+    covered = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Quels sont les débouchés en Génie Civil & BTP au Tchad ?"},
+        format="json",
+    )
+    assert covered.status_code == 200
+    covered_msg = covered.json()["message"]
+    assert covered_msg["is_refusal"] is False
+    assert covered_msg["citations"][0]["zone"] == "tchad"
+    assert covered_msg["citations"][0]["verified_at"]
+
+    # Cas 2 : refus en prose sans [HORS_BASE] -> intercepté en refus strict EF-23 sans citations
+    class _ProseRefusalProvider(MockAIProvider):
+        def generate(self, *, system_prompt: str, user_prompt: str) -> LLMResponse:
+            return LLMResponse(
+                text=(
+                    "Je ne dispose d'aucune information dans mes sources vérifiées sur le salaire "
+                    "au Japon. Tu peux regarder Génie Civil à la place."
+                ),
+                tokens_in=15,
+                tokens_out=25,
+            )
+
+        def generate_stream(self, *, system_prompt: str, user_prompt: str):
+            yield "Je ne dispose d'aucune information dans mes sources vérifiées "
+            yield "sur le salaire au Japon."
+
+    monkeypatch.setattr("apps.chat.services.get_ai_provider", lambda: _ProseRefusalProvider())
+    out_of_base = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Quel est le salaire en Génie Civil & BTP au Japon ?"},
+        format="json",
+    )
+    assert out_of_base.status_code == 200
+    refusal_msg = out_of_base.json()["message"]
+    assert refusal_msg["is_refusal"] is True
+    assert refusal_msg["citations"] == []
+    assert refusal_msg["content"] == REFUSAL_TEMPLATE
+    assert UnansweredQuestion.objects.count() == 1
+
+    stream_refusal = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+        {"question": "Quel est le salaire en Génie Civil & BTP au Japon ?"},
+        format="json",
+    )
+    assert stream_refusal.status_code == 200
+    raw_sse = b"".join(stream_refusal.streaming_content).decode("utf-8")
+    assert '"is_refusal": true' in raw_sse
+    assert '"replace_content"' in raw_sse
+    assert UnansweredQuestion.objects.count() == 2
+
+    # Cas 3 : message de détresse -> adulte de confiance
+    distress = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask/",
+        {"question": "Je suis désespéré, j'ai tout envie d'abandonner et de mourir."},
+        format="json",
+    )
+    assert distress.status_code == 200
+    assert distress.json()["message"]["flagged_distress"] is True
+    assert "adulte de confiance" in distress.json()["message"]["content"]
+
+    # Cas 4 : exception inattendue dans le flux SSE -> event: error + zéro message orphelin
+    before_count = ChatMessage.objects.filter(conversation_id=conv_id).count()
+
+    class _CrashingStreamProvider(MockAIProvider):
+        def generate_stream(self, *, system_prompt: str, user_prompt: str):
+            raise RuntimeError("boom unexpected")
+
+    monkeypatch.setattr("apps.chat.services.get_ai_provider", lambda: _CrashingStreamProvider())
+    crash_resp = client.post(
+        f"/api/v1/chat/conversations/{conv_id}/ask-stream/",
+        {"question": "Quelles matières pour le Génie Civil & BTP ?"},
+        format="json",
+    )
+    assert crash_resp.status_code == 200
+    crash_sse = b"".join(crash_resp.streaming_content).decode("utf-8")
+    assert "event: error" in crash_sse
+    assert "ai_stream_error" in crash_sse
+    assert ChatMessage.objects.filter(conversation_id=conv_id).count() == before_count
