@@ -163,10 +163,15 @@ STORAGES = {
     },
 }
 
-# Règles métier TchadElan
+# Règles métier & sécurité TchadElan
 TERMS_CURRENT_VERSION = env("TERMS_CURRENT_VERSION")
 EMAIL_VERIFICATION_TTL_HOURS = env("EMAIL_VERIFICATION_TTL_HOURS")
 EMAIL_VERIFICATION_TTL_MINUTES = env("EMAIL_VERIFICATION_TTL_MINUTES")
+ADMIN_2FA_TTL_MINUTES = env.int("ADMIN_2FA_TTL_MINUTES", default=5)
+LOGIN_LOCKOUT_THRESHOLD = env.int("LOGIN_LOCKOUT_THRESHOLD", default=5)
+LOGIN_LOCKOUT_MINUTES = env.int("LOGIN_LOCKOUT_MINUTES", default=15)
+ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=DEBUG)
+ENABLE_DJANGO_ADMIN = env.bool("ENABLE_DJANGO_ADMIN", default=DEBUG)
 
 # IA / RAG Strict (Conseiller d'orientation)
 LLM_PROVIDER = env("LLM_PROVIDER", default="mock")
@@ -201,7 +206,7 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,

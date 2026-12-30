@@ -31,7 +31,11 @@ from apps.contacts.services import (
 def _client_ip(request) -> str | None:
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        # Utiliser l'entrée la plus à droite (ajoutée par le proxy de confiance Render)
+        # afin d'empêcher l'usurpation d'IP via un en-tête X-Forwarded-For forgé par le client.
+        parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if parts:
+            return parts[-1]
     return request.META.get("REMOTE_ADDR")
 
 

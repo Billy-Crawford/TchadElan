@@ -1,5 +1,6 @@
 """Routage principal de l'API TchadElan."""
 
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -7,10 +8,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from config.views import HealthCheckView
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
     path("api/health/", HealthCheckView.as_view(), name="health-check"),
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/v1/auth/", include("apps.accounts.urls")),
     path("api/v1/me/", include("apps.profiles.urls")),
     path("api/v1/orientation/", include("apps.orientation.urls")),
@@ -23,3 +21,12 @@ urlpatterns = [
     path("api/v1/admin/", include("apps.backoffice.urls")),
     path("api/v1/admin/", include("apps.knowledge.admin_urls")),
 ]
+
+if getattr(settings, "ENABLE_DJANGO_ADMIN", False):
+    urlpatterns.insert(0, path("admin/", admin.site.urls))
+
+if getattr(settings, "ENABLE_API_DOCS", False):
+    urlpatterns += [
+        path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+        path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    ]

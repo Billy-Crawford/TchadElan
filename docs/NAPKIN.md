@@ -41,5 +41,5 @@
 - **`ERR-005` (Chat SSE orphelin & refus en prose)** : ne jamais insérer `ChatMessage(USER)` avant le succès du LLM (`_persist_turn_messages` atomique) et intercepter tout refus en prose (`_looks_like_ungrounded_refusal`) vers `REFUSAL_TEMPLATE` + `EF-23`.
 
 ## 5. Prochaine étape immédiate
-- **Backend V1 + Déploiement Cloud + Chantiers 1–3 + Mobile V1 Atelier validés** : Render (`tchadelan-api`) + NeonDB + Brevo API 6 chiffres + Cloudinary en ligne (`35` tests verts dont eval 100 questions), Mobile V1 **Direction C « Atelier »** (Clair par défaut + Sombre, dock `Menu` modal + pilule IA, zéro forme IA, `31` tests verts), CDC `v2.1` + maquettes Phase 2 assainies (`phase2-maquettes-clean/`).
-- **Prochaine étape** : Démarrer le **Web Next.js (`web/`, `V1-WEB-01`..`05` : Vitrine SSR + validation parentale `EF-16` + pages légales `V1-OPS-04` + Back-office Admin)** puis déploiement Vercel.
+- **Backend V1 + Mobile V1 + Web V1 = 100 % développés et vérifiés (`31 / 37` — 84 %)** : Render (`tchadelan-api`) + NeonDB + Brevo + Cloudinary (`35` tests verts), Mobile Flutter Atelier (`31` tests verts), et Web Next.js 16 Atelier (Vitrine + Annuaire + Consentement parental `EF-16` + Légal + Back-office `/admin` complet, `lint`/`tsc`/`build` verts).
+- **Prochaine étape** : Déployer `TchadElan-web` sur **Vercel**, mettre à jour `FRONTEND_URL` / `CORS_ALLOWED_ORIGINS` / `CSRF_TRUSTED_ORIGINS` sur Render, puis finaliser `V1-OPS-02` (audit sécurité & conformité mineurs) avant le pilote terrain (`V1-OPS-03`).

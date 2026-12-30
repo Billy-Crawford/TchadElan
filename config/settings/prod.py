@@ -12,6 +12,8 @@ from config.settings.base import (
 
 DEBUG = False
 SECRET_KEY = env("DJANGO_SECRET_KEY")
+ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=False)
+ENABLE_DJANGO_ADMIN = env.bool("ENABLE_DJANGO_ADMIN", default=False)
 
 # Render termine TLS sur son proxy amont avant d'appeler Uvicorn en HTTP interne.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

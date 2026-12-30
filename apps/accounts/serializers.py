@@ -99,3 +99,20 @@ class LogoutSerializer(serializers.Serializer):
 
 class MessageResponseSerializer(serializers.Serializer):
     detail = serializers.CharField()
+
+
+class AdminLoginChallengeResponseSerializer(serializers.Serializer):
+    challenge_id = serializers.UUIDField()
+    requires_2fa = serializers.BooleanField()
+    expires_in_seconds = serializers.IntegerField()
+    detail = serializers.CharField()
+
+
+class AdminVerify2FASerializer(serializers.Serializer):
+    challenge_id = serializers.UUIDField()
+    code = serializers.RegexField(
+        regex=r"^\d{6}$",
+        error_messages={
+            "invalid": "Le code 2FA doit contenir exactement 6 chiffres.",
+        },
+    )

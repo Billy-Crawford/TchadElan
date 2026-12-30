@@ -18,7 +18,12 @@ from django.utils.html import escape
 from rest_framework import status
 from rest_framework.exceptions import APIException
 
-from apps.accounts.models import EmailVerificationToken, User, UserRole
+from apps.accounts.models import (
+    AdminLoginChallenge,
+    EmailVerificationToken,
+    User,
+    UserRole,
+)
 from apps.accounts.validators import normalize_phone_e164
 from config.email_backends import EmailDeliveryError
 
@@ -234,8 +239,42 @@ def resend_verification_email(email: str) -> None:
     create_and_send_verification_token(user)
 
 
+ADMIN_PORTAL_ROLES = {
+    UserRole.CONTENT_EDITOR,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+}
+
+
+def _record_security_audit(
+    *,
+    action: str,
+    target_user: User | None,
+    metadata: dict | None = None,
+) -> None:
+    """Enregistre un événement sécurité/authentification dans le journal d'audit."""
+    from apps.backoffice.services import record_audit_event
+
+    record_audit_event(
+        actor=target_user,
+        action=action,
+        target_type="User",
+        target_id=str(target_user.id) if target_user else "unknown",
+        metadata=metadata or {},
+    )
+
+
+def _hash_admin_2fa_code(challenge_id: uuid.UUID, raw_code: str) -> str:
+    payload = f"admin-2fa:{challenge_id}:{raw_code}".encode()
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        payload,
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def authenticate_user(*, identifier: str, password: str) -> User:
-    """Authentifie par e-mail ou numéro de téléphone E.164 et vérifie l'activation."""
+    """Authentifie par e-mail ou téléphone E.164 avec verrouillage progressif anti brute-force."""
     cleaned = identifier.strip()
     user: User | None = None
 
@@ -249,7 +288,38 @@ def authenticate_user(*, identifier: str, password: str) -> User:
         if phone_e164:
             user = User.objects.filter(phone_e164=phone_e164).first()
 
+    if user is not None and user.is_locked:
+        raise AuthenticationServiceError(
+            detail=(
+                "Compte temporairement verrouillé suite à plusieurs échecs de connexion. "
+                "Réessayez dans quelques minutes."
+            ),
+            code="account_locked",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
     if user is None or not user.is_active or not user.check_password(password):
+        if user is not None and user.is_active:
+            threshold = getattr(settings, "LOGIN_LOCKOUT_THRESHOLD", 5)
+            lockout_minutes = getattr(settings, "LOGIN_LOCKOUT_MINUTES", 15)
+            user.failed_login_attempts += 1
+            update_fields = ["failed_login_attempts", "updated_at"]
+            if user.failed_login_attempts >= threshold:
+                user.locked_until = timezone.now() + timedelta(minutes=lockout_minutes)
+                update_fields.append("locked_until")
+                if user.role in ADMIN_PORTAL_ROLES:
+                    _record_security_audit(
+                        action="admin_account_locked",
+                        target_user=user,
+                        metadata={"failed_attempts": user.failed_login_attempts},
+                    )
+            elif user.role in ADMIN_PORTAL_ROLES:
+                _record_security_audit(
+                    action="admin_login_failed",
+                    target_user=user,
+                    metadata={"failed_attempts": user.failed_login_attempts},
+                )
+            user.save(update_fields=update_fields)
         raise AuthenticationServiceError(
             detail="Identifiants invalides.",
             code="invalid_credentials",
@@ -263,4 +333,168 @@ def authenticate_user(*, identifier: str, password: str) -> User:
             status_code=status.HTTP_403_FORBIDDEN,
         )
 
+    if user.failed_login_attempts > 0 or user.locked_until is not None:
+        user.failed_login_attempts = 0
+        user.locked_until = None
+        user.save(update_fields=["failed_login_attempts", "locked_until", "updated_at"])
+
     return user
+
+
+def initiate_admin_2fa_login(
+    *,
+    identifier: str,
+    password: str,
+) -> tuple[AdminLoginChallenge, str]:
+    """Étape 1 admin : vérifie mot de passe + rôle puis envoie un code 2FA par e-mail."""
+    user = authenticate_user(identifier=identifier, password=password)
+    if user.role not in ADMIN_PORTAL_ROLES:
+        _record_security_audit(
+            action="admin_portal_unauthorized_attempt",
+            target_user=user,
+            metadata={"role": user.role},
+        )
+        raise AuthenticationServiceError(
+            detail="Identifiants invalides ou privilèges insuffisants.",
+            code="forbidden_role",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    raw_code = _generate_verification_code()
+    ttl_minutes = getattr(settings, "ADMIN_2FA_TTL_MINUTES", 5)
+    now = timezone.now()
+    expires_at = now + timedelta(minutes=ttl_minutes)
+
+    AdminLoginChallenge.objects.filter(user=user, used_at__isnull=True).update(used_at=now)
+    challenge = AdminLoginChallenge(
+        id=uuid.uuid4(),
+        user=user,
+        expires_at=expires_at,
+    )
+    challenge.code_hash = _hash_admin_2fa_code(challenge.id, raw_code)
+    challenge.save()
+
+    safe_first_name = escape(user.first_name)
+    html_message = (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;'
+        'max-width:480px;margin:0 auto;padding:24px;color:#111827;">'
+        f"<p>Bonjour {safe_first_name},</p>"
+        "<p>Voici votre code de vérification à usage unique pour accéder au "
+        "<strong>back-office TchadElan</strong> :</p>"
+        '<div style="background:#F2F2F7;border:1px solid #E5E5EA;border-radius:12px;'
+        "padding:18px;text-align:center;font-size:32px;font-weight:700;"
+        'letter-spacing:8px;color:#0B1F44;margin:20px 0;">'
+        f"{raw_code}"
+        "</div>"
+        f"<p style=\"color:#6C6C70;font-size:14px;\">Ce code expire dans {ttl_minutes} minutes "
+        f"(maximum {MAX_VERIFICATION_ATTEMPTS} essais).</p>"
+        '<p style="color:#8E8E93;font-size:13px;">'
+        "Si vous n'êtes pas à l'origine de cette connexion, changez immédiatement "
+        "votre mot de passe.</p>"
+        "</div>"
+    )
+    try:
+        send_mail(
+            subject=f"{raw_code} — Code 2FA back-office TchadElan",
+            message=(
+                f"Bonjour {user.first_name},\n\n"
+                f"Code de connexion back-office TchadElan : {raw_code}\n\n"
+                f"Ce code expire dans {ttl_minutes} minutes "
+                f"(maximum {MAX_VERIFICATION_ATTEMPTS} essais).\n"
+                "Si vous n'êtes pas à l'origine de cette connexion, changez votre mot de passe.\n"
+            ),
+            html_message=html_message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+    except (EmailDeliveryError, OSError, TimeoutError) as exc:
+        challenge.used_at = timezone.now()
+        challenge.save(update_fields=["used_at"])
+        logger.error(
+            "Admin 2FA email delivery failed for user_id=%s error_type=%s",
+            user.id,
+            type(exc).__name__,
+        )
+        raise AuthenticationServiceError(
+            detail="Impossible d'envoyer le code de vérification 2FA pour le moment.",
+            code="email_delivery_error",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+        ) from None
+
+    _record_security_audit(
+        action="admin_login_2fa_initiated",
+        target_user=user,
+        metadata={"challenge_id": str(challenge.id)},
+    )
+    return challenge, raw_code
+
+
+def verify_admin_2fa_challenge(*, challenge_id: uuid.UUID, code: str) -> User:
+    """Étape 2 de connexion admin : valide le code 2FA et autorise l'émission des JWT."""
+    clean_code = code.strip()
+    error: tuple[str, str] | None = None
+    verified_user: User | None = None
+
+    with transaction.atomic():
+        challenge = (
+            AdminLoginChallenge.objects.select_for_update()
+            .select_related("user")
+            .filter(id=challenge_id, used_at__isnull=True)
+            .first()
+        )
+        if challenge is None:
+            error = ("Code 2FA invalide ou expiré.", "invalid_2fa_code")
+        elif challenge.is_expired:
+            challenge.used_at = timezone.now()
+            challenge.save(update_fields=["used_at"])
+            error = ("Ce code 2FA a expiré. Recommencez la connexion.", "expired_2fa_code")
+        elif challenge.failed_attempts >= MAX_VERIFICATION_ATTEMPTS:
+            challenge.used_at = timezone.now()
+            challenge.save(update_fields=["used_at"])
+            error = (
+                "Trop de tentatives 2FA. Recommencez la connexion.",
+                "2fa_attempts_exceeded",
+            )
+        elif not challenge.user.is_active or challenge.user.role not in ADMIN_PORTAL_ROLES:
+            challenge.used_at = timezone.now()
+            challenge.save(update_fields=["used_at"])
+            error = ("Accès back-office refusé.", "forbidden_role")
+        else:
+            expected_hash = _hash_admin_2fa_code(challenge.id, clean_code)
+            if not hmac.compare_digest(challenge.code_hash, expected_hash):
+                challenge.failed_attempts += 1
+                update_fields = ["failed_attempts"]
+                if challenge.failed_attempts >= MAX_VERIFICATION_ATTEMPTS:
+                    challenge.used_at = timezone.now()
+                    update_fields.append("used_at")
+                    error = (
+                        "Trop de tentatives 2FA. Recommencez la connexion.",
+                        "2fa_attempts_exceeded",
+                    )
+                else:
+                    remaining = MAX_VERIFICATION_ATTEMPTS - challenge.failed_attempts
+                    error = (
+                        f"Code 2FA incorrect ({remaining} essai(s) restant(s)).",
+                        "invalid_2fa_code",
+                    )
+                challenge.save(update_fields=update_fields)
+            else:
+                challenge.used_at = timezone.now()
+                challenge.save(update_fields=["used_at"])
+                verified_user = challenge.user
+
+    if error is not None or verified_user is None:
+        detail, code_err = error or ("Code 2FA invalide ou expiré.", "invalid_2fa_code")
+        raise AuthenticationServiceError(
+            detail=detail,
+            code=code_err,
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    _record_security_audit(
+        action="admin_login_2fa_success",
+        target_user=verified_user,
+        metadata={"challenge_id": str(challenge_id)},
+    )
+    return verified_user

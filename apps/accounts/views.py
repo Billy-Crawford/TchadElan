@@ -1,5 +1,6 @@
 """Vues API pour l'inscription, l'activation e-mail et l'authentification JWT."""
 
+from django.conf import settings
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -8,8 +9,11 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.accounts.serializers import (
+    AdminLoginChallengeResponseSerializer,
+    AdminVerify2FASerializer,
     LoginResponseSerializer,
     LoginSerializer,
     LogoutSerializer,
@@ -21,8 +25,10 @@ from apps.accounts.serializers import (
 )
 from apps.accounts.services import (
     authenticate_user,
+    initiate_admin_2fa_login,
     register_student,
     resend_verification_email,
+    verify_admin_2fa_challenge,
     verify_email_code,
 )
 
@@ -122,6 +128,70 @@ class LoginView(AuthThrottleMixin, APIView):
         user = authenticate_user(
             identifier=serializer.validated_data["identifier"],
             password=serializer.validated_data["password"],
+        )
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "user": UserSerializer(user).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ThrottledTokenRefreshView(AuthThrottleMixin, TokenRefreshView):
+    """Rafraîchissement JWT protégé par le rate-limiting auth."""
+
+
+class AdminLoginView(AuthThrottleMixin, APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=["Authentification Admin (2FA)"],
+        summary="Étape 1 admin : vérifie mot de passe et envoie un code 2FA par e-mail",
+        request=LoginSerializer,
+        responses={200: AdminLoginChallengeResponseSerializer},
+    )
+    def post(self, request) -> Response:
+        serializer = LoginSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        challenge, _ = initiate_admin_2fa_login(
+            identifier=serializer.validated_data["identifier"],
+            password=serializer.validated_data["password"],
+        )
+        ttl_seconds = getattr(settings, "ADMIN_2FA_TTL_MINUTES", 5) * 60
+        return Response(
+            {
+                "challenge_id": str(challenge.id),
+                "requires_2fa": True,
+                "expires_in_seconds": ttl_seconds,
+                "detail": (
+                    "Un code de vérification à 6 chiffres vient d'être envoyé "
+                    "à votre adresse e-mail."
+                ),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminVerify2FAView(AuthThrottleMixin, APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=["Authentification Admin (2FA)"],
+        summary="Étape 2 connexion admin : valide le code 2FA et délivre les jetons JWT",
+        request=AdminVerify2FASerializer,
+        responses={200: LoginResponseSerializer},
+    )
+    def post(self, request) -> Response:
+        serializer = AdminVerify2FASerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = verify_admin_2fa_challenge(
+            challenge_id=serializer.validated_data["challenge_id"],
+            code=serializer.validated_data["code"],
         )
         refresh = RefreshToken.for_user(user)
         return Response(
