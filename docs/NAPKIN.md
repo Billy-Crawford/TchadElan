@@ -19,6 +19,7 @@
 - **Règle Git** : ne **jamais** exécuter `git commit` ni `git push` — proposer les commandes exactes à l'utilisateur.
 - **CGU & Légal (`V1-OPS-04`)** : acceptation CGU déjà tracée sur `User` (`accepted_terms_at`/`version`), textes légaux complets à rédiger avant la mise en ligne.
 - **Traçabilité obligatoire** : à chaque évolution → cocher `docs/TASKS.md`, logguer `docs/CHANGELOG.md`, et si bug/décision → `docs/ERRORS.md` / `docs/DECISIONS.md`.
+- **Raccourci utilisateur « documenter »** : dès que l'utilisateur dit **« documenter »**, exécuter toute la paperasse complète (`TASKS.md`, `CHANGELOG.md`, `ERRORS.md`, `DECISIONS.md`, `NAPKIN.md`, `DESIGN_SYSTEM.md` / `ARCHITECTURE.md` côté racine et sous-projet concerné).
 - **Économie de tokens** : lire ce fichier + `TASKS.md` en premier, ne pas relire les PDF/DOCX ni `stitch-*` sauf besoin visuel précis.
 
 ## 3. Règles Métier & Sécurité Non Négociables
@@ -40,5 +41,5 @@
 - **`ERR-005` (Chat SSE orphelin & refus en prose)** : ne jamais insérer `ChatMessage(USER)` avant le succès du LLM (`_persist_turn_messages` atomique) et intercepter tout refus en prose (`_looks_like_ungrounded_refusal`) vers `REFUSAL_TEMPLATE` + `EF-23`.
 
 ## 5. Prochaine étape immédiate
-- **Backend V1 + Déploiement Cloud + Chantiers 1–3 retours livrables validés** : Render (`tchadelan-api`) + NeonDB + Brevo API 6 chiffres + Cloudinary en ligne (`35` tests verts dont eval 100 questions), Mobile V1 Apple Cupertino (`31` tests verts), CDC `v2.1` + maquettes Phase 2 assainies (`phase2-maquettes-clean/`).
-- **Prochaine étape** : Démarrer le **Web Next.js (`web/`, `V1-WEB-01`..`05` : Vitrine SSR + pages légales `V1-OPS-04` + Back-office Admin)** puis déploiement Vercel.
+- **Backend V1 + Déploiement Cloud + Chantiers 1–3 + Mobile V1 Atelier validés** : Render (`tchadelan-api`) + NeonDB + Brevo API 6 chiffres + Cloudinary en ligne (`35` tests verts dont eval 100 questions), Mobile V1 **Direction C « Atelier »** (Clair par défaut + Sombre, dock `Menu` modal + pilule IA, zéro forme IA, `31` tests verts), CDC `v2.1` + maquettes Phase 2 assainies (`phase2-maquettes-clean/`).
+- **Prochaine étape** : Démarrer le **Web Next.js (`web/`, `V1-WEB-01`..`05` : Vitrine SSR + validation parentale `EF-16` + pages légales `V1-OPS-04` + Back-office Admin)** puis déploiement Vercel.
