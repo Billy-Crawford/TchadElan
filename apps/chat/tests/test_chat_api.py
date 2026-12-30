@@ -286,17 +286,36 @@ def test_gemini_api_error_returns_safe_502_without_leaking_secrets(monkeypatch) 
         models = _FailingModels()
 
     gemini_provider = GeminiAIProvider(
-        api_key="AIzaSyFakeSecretValueNeverLeak",
+        api_key='  "AIzaSyFakeSecretValueNeverLeak"  ',
         chat_model="gemini-3.5-flash-lite",
         embedding_model="gemini-embedding-001",
     )
+    assert gemini_provider._client._api_client.api_key == "AIzaSyFakeSecretValueNeverLeak"
     gemini_provider._client = _FakeGenaiClient()
 
-    # 1. L'adaptateur détache la cause brute (`from None`) pour ne rien exposer
+    # 1. L'adaptateur détache la cause brute (`from None`) et masque toute clé AIza dans les logs
+    from apps.chat.providers import _raise_gemini_provider_error
+
     with pytest.raises(AIProviderError) as exc_info:
         gemini_provider.generate(system_prompt="sys", user_prompt="usr")
     assert exc_info.value.__cause__ is None
     assert exc_info.value.__suppress_context__ is True
+
+    with pytest.raises(AIProviderError):
+        _raise_gemini_provider_error(
+            "embed_content",
+            "gemini-embedding-001",
+            genai_errors.ClientError(
+                400,
+                {
+                    "error": {
+                        "code": 400,
+                        "message": "API key AIzaSyFakeSecretValueNeverLeak not valid.",
+                        "status": "INVALID_ARGUMENT",
+                    }
+                },
+            ),
+        )
 
     # 2. L'endpoint JSON renvoie un 502 propre avec code machine et rollback atomique
     class _HybridFailingProvider(MockAIProvider):

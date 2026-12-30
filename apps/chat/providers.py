@@ -29,13 +29,19 @@ class AIProviderError(APIException):
     default_code = "ai_provider_error"
 
 
+_API_KEY_SECRET_RE = re.compile(r"AIza[0-9A-Za-z_-]+")
+
+
 def _raise_gemini_provider_error(operation: str, model: str, exc: Exception) -> NoReturn:
+    raw_msg = str(getattr(exc, "message", "") or "")
+    safe_msg = _API_KEY_SECRET_RE.sub("[redacted]", raw_msg).strip()[:200]
     logger.warning(
-        "Gemini API error operation=%s model=%s status_code=%s status=%s",
+        "Gemini API error operation=%s model=%s status_code=%s status=%s message=%s",
         operation,
         model,
         getattr(exc, "code", None),
         getattr(exc, "status", None),
+        safe_msg,
     )
     raise AIProviderError() from None
 
@@ -235,11 +241,12 @@ class GeminiAIProvider:
         embedding_model: str,
         dim: int = 768,
     ) -> None:
-        if not api_key:
+        cleaned_key = api_key.strip().strip('"').strip("'")
+        if not cleaned_key:
             raise ValueError("GEMINI_API_KEY est requis pour utiliser GeminiAIProvider.")
         from google import genai
 
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(api_key=cleaned_key)
         self._chat_model = chat_model
         self._embedding_model = embedding_model
         self._dim = dim
