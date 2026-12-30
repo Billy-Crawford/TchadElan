@@ -40,5 +40,5 @@
 - **`ERR-005` (Chat SSE orphelin & refus en prose)** : ne jamais insérer `ChatMessage(USER)` avant le succès du LLM (`_persist_turn_messages` atomique) et intercepter tout refus en prose (`_looks_like_ungrounded_refusal`) vers `REFUSAL_TEMPLATE` + `EF-23`.
 
 ## 5. Prochaine étape immédiate
-- **Backend V1 100 % terminé & vérifié (9 / 9) + Catalogue V1 (`V1-OPS-01`) + Infra Render/NeonDB/Brevo/Cloudinary (`ADR-006`)** : `29` tests passés, Ruff + `collectstatic` + OpenAPI 0 erreur/0 warning.
-- **Mobile V1 terminé à 100 % (7 / 7)** : Design Apple Cupertino pur sans tics IA, logos/icônes officiels, timeouts `60s`/`65s` prêts pour Render Free, `29` tests verts. Prochaine étape : configuration guidée **NeonDB → Cloudinary → Brevo → Render** puis **Web Next.js (`web/`, `V1-WEB-01`..`05`)**.
+- **Backend V1 + Déploiement Cloud + Chantiers 1–3 retours livrables validés** : Render (`tchadelan-api`) + NeonDB + Brevo API 6 chiffres + Cloudinary en ligne (`35` tests verts dont eval 100 questions), Mobile V1 Apple Cupertino (`31` tests verts), CDC `v2.1` + maquettes Phase 2 assainies (`phase2-maquettes-clean/`).
+- **Prochaine étape** : Démarrer le **Web Next.js (`web/`, `V1-WEB-01`..`05` : Vitrine SSR + pages légales `V1-OPS-04` + Back-office Admin)** puis déploiement Vercel.
