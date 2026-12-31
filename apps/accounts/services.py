@@ -17,10 +17,15 @@ from django.utils import timezone
 from django.utils.html import escape
 from rest_framework import status
 from rest_framework.exceptions import APIException
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
 
 from apps.accounts.models import (
     AdminLoginChallenge,
     EmailVerificationToken,
+    PasswordResetToken,
     User,
     UserRole,
 )
@@ -498,3 +503,189 @@ def verify_admin_2fa_challenge(*, challenge_id: uuid.UUID, code: str) -> User:
         metadata={"challenge_id": str(challenge_id)},
     )
     return verified_user
+
+
+def _hash_password_reset_code(user_id: uuid.UUID, raw_code: str) -> str:
+    payload = f"password-reset:{user_id}:{raw_code}".encode()
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        payload,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _revoke_all_user_refresh_tokens(user: User) -> None:
+    """Blackliste tous les refresh tokens JWT actifs de l'utilisateur (OWASP ASVS)."""
+    for outstanding in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=outstanding)
+
+
+def request_password_reset(email: str) -> None:
+    """Envoie un code de réinitialisation 6 chiffres si le compte existe (anti-énumération)."""
+    normalized = email.strip().lower()
+    user = User.objects.filter(email=normalized, is_active=True).first()
+    if user is None:
+        return
+
+    raw_code = _generate_verification_code()
+    ttl_minutes = getattr(settings, "EMAIL_VERIFICATION_TTL_MINUTES", 15)
+    now = timezone.now()
+    expires_at = now + timedelta(minutes=ttl_minutes)
+
+    PasswordResetToken.objects.filter(user=user, used_at__isnull=True).update(used_at=now)
+    reset_token = PasswordResetToken.objects.create(
+        user=user,
+        code_hash=_hash_password_reset_code(user.id, raw_code),
+        expires_at=expires_at,
+    )
+
+    safe_first_name = escape(user.first_name)
+    html_message = (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;'
+        'max-width:480px;margin:0 auto;padding:24px;color:#111827;">'
+        f"<p>Bonjour {safe_first_name},</p>"
+        "<p>Vous avez demandé la réinitialisation de votre mot de passe "
+        "<strong>TchadElan</strong>. Voici votre code à usage unique :</p>"
+        '<div style="background:#F2F2F7;border:1px solid #E5E5EA;border-radius:12px;'
+        "padding:18px;text-align:center;font-size:32px;font-weight:700;"
+        'letter-spacing:8px;color:#0B1F44;margin:20px 0;">'
+        f"{raw_code}"
+        "</div>"
+        f"<p style=\"color:#6C6C70;font-size:14px;\">Ce code expire dans {ttl_minutes} minutes "
+        f"(maximum {MAX_VERIFICATION_ATTEMPTS} essais).</p>"
+        '<p style="color:#8E8E93;font-size:13px;">'
+        "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail ; "
+        "votre mot de passe actuel reste inchangé.</p>"
+        "</div>"
+    )
+    try:
+        send_mail(
+            subject=f"{raw_code} — Réinitialisation mot de passe TchadElan",
+            message=(
+                f"Bonjour {user.first_name},\n\n"
+                f"Votre code de réinitialisation TchadElan : {raw_code}\n\n"
+                f"Ce code expire dans {ttl_minutes} minutes "
+                f"(maximum {MAX_VERIFICATION_ATTEMPTS} essais).\n"
+                "Si vous n'avez pas demandé cette réinitialisation, ignorez cet e-mail.\n"
+            ),
+            html_message=html_message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+    except (EmailDeliveryError, OSError, TimeoutError) as exc:
+        reset_token.used_at = timezone.now()
+        reset_token.save(update_fields=["used_at"])
+        logger.error(
+            "Password reset email delivery failed for user_id=%s error_type=%s",
+            user.id,
+            type(exc).__name__,
+        )
+        raise AuthenticationServiceError(
+            detail="Impossible d'envoyer le code de réinitialisation pour le moment.",
+            code="email_delivery_error",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+        ) from None
+
+    if user.role in ADMIN_PORTAL_ROLES:
+        _record_security_audit(
+            action="admin_password_reset_requested",
+            target_user=user,
+        )
+    logger.info("Password reset email dispatched for user_id=%s", user.id)
+
+
+def confirm_password_reset(*, email: str, code: str, new_password: str) -> User:
+    """Vérifie le code OTP 6 chiffres, met à jour le mot de passe et révoque les sessions JWT."""
+    normalized_email = email.strip().lower()
+    clean_code = code.strip()
+    error: tuple[str, str] | None = None
+    updated_user: User | None = None
+
+    with transaction.atomic():
+        token = (
+            PasswordResetToken.objects.select_for_update()
+            .select_related("user")
+            .filter(
+                user__email=normalized_email,
+                user__is_active=True,
+                used_at__isnull=True,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if token is None:
+            error = ("Code de réinitialisation invalide ou expiré.", "invalid_reset_code")
+        elif token.is_expired:
+            token.used_at = timezone.now()
+            token.save(update_fields=["used_at"])
+            error = (
+                "Ce code a expiré. Demandez un nouveau code.",
+                "reset_code_expired",
+            )
+        elif token.failed_attempts >= MAX_VERIFICATION_ATTEMPTS:
+            token.used_at = timezone.now()
+            token.save(update_fields=["used_at"])
+            error = (
+                "Trop de tentatives. Demandez un nouveau code.",
+                "reset_attempts_exceeded",
+            )
+        else:
+            expected_hash = _hash_password_reset_code(token.user_id, clean_code)
+            if not hmac.compare_digest(token.code_hash, expected_hash):
+                token.failed_attempts += 1
+                update_fields = ["failed_attempts"]
+                if token.failed_attempts >= MAX_VERIFICATION_ATTEMPTS:
+                    token.used_at = timezone.now()
+                    update_fields.append("used_at")
+                    error = (
+                        "Trop de tentatives. Demandez un nouveau code.",
+                        "reset_attempts_exceeded",
+                    )
+                else:
+                    remaining = MAX_VERIFICATION_ATTEMPTS - token.failed_attempts
+                    error = (
+                        f"Code incorrect ({remaining} essai(s) restant(s)).",
+                        "invalid_reset_code",
+                    )
+                token.save(update_fields=update_fields)
+            else:
+                now = timezone.now()
+                token.used_at = now
+                token.save(update_fields=["used_at"])
+                user = token.user
+                user.set_password(new_password)
+                user.failed_login_attempts = 0
+                user.locked_until = None
+                if user.email_verified_at is None:
+                    user.email_verified_at = now
+                user.save(
+                    update_fields=[
+                        "password",
+                        "failed_login_attempts",
+                        "locked_until",
+                        "email_verified_at",
+                        "updated_at",
+                    ]
+                )
+                _revoke_all_user_refresh_tokens(user)
+                updated_user = user
+
+    if error is not None or updated_user is None:
+        detail, code_err = error or (
+            "Code de réinitialisation invalide ou expiré.",
+            "invalid_reset_code",
+        )
+        raise AuthenticationServiceError(
+            detail=detail,
+            code=code_err,
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if updated_user.role in ADMIN_PORTAL_ROLES:
+        _record_security_audit(
+            action="admin_password_reset_completed",
+            target_user=updated_user,
+        )
+    logger.info("Password reset completed for user_id=%s", updated_user.id)
+    return updated_user

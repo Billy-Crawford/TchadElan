@@ -116,3 +116,25 @@ class AdminVerify2FASerializer(serializers.Serializer):
             "invalid": "Le code 2FA doit contenir exactement 6 chiffres.",
         },
     )
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(
+        regex=r"^\d{6}$",
+        error_messages={
+            "invalid": "Le code de réinitialisation doit contenir exactement 6 chiffres.",
+        },
+    )
+    new_password = serializers.CharField(write_only=True, min_length=8)
+
+    def validate_new_password(self, value: str) -> str:
+        try:
+            validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value

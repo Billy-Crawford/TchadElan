@@ -18,6 +18,8 @@ from apps.accounts.serializers import (
     LoginSerializer,
     LogoutSerializer,
     MessageResponseSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     RegisterSerializer,
     ResendVerificationSerializer,
     UserSerializer,
@@ -25,8 +27,10 @@ from apps.accounts.serializers import (
 )
 from apps.accounts.services import (
     authenticate_user,
+    confirm_password_reset,
     initiate_admin_2fa_login,
     register_student,
+    request_password_reset,
     resend_verification_email,
     verify_admin_2fa_challenge,
     verify_email_code,
@@ -200,6 +204,56 @@ class AdminVerify2FAView(AuthThrottleMixin, APIView):
                 "refresh": str(refresh),
                 "user": UserSerializer(user).data,
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetRequestView(AuthThrottleMixin, APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=["Authentification"],
+        summary="Demander un code à 6 chiffres pour réinitialiser son mot de passe",
+        request=PasswordResetRequestSerializer,
+        responses={200: MessageResponseSerializer},
+    )
+    def post(self, request) -> Response:
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_password_reset(serializer.validated_data["email"])
+        return Response(
+            {
+                "detail": (
+                    "Si un compte actif correspond à cette adresse, un code de "
+                    "réinitialisation à 6 chiffres vient d'être envoyé."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(AuthThrottleMixin, APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=["Authentification"],
+        summary="Valider le code 6 chiffres et définir un nouveau mot de passe",
+        request=PasswordResetConfirmSerializer,
+        responses={200: MessageResponseSerializer},
+    )
+    def post(self, request) -> Response:
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        confirm_password_reset(
+            email=data["email"],
+            code=data["code"],
+            new_password=data["new_password"],
+        )
+        return Response(
+            {"detail": "Votre mot de passe a été réinitialisé avec succès."},
             status=status.HTTP_200_OK,
         )
 

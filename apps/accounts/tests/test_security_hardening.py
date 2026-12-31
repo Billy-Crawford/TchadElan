@@ -143,3 +143,89 @@ def test_client_ip_uses_rightmost_proxy_entry():
         REMOTE_ADDR="10.0.0.1",
     )
     assert _client_ip(req) == "156.38.73.159"
+
+
+@pytest.mark.django_db
+def test_password_reset_all_profiles_revokes_tokens_and_prevents_enumeration():
+    client = APIClient()
+
+    # Anti-énumération : e-mail inconnu -> 200 neutre sans envoi
+    mail.outbox.clear()
+    unknown = client.post(
+        "/api/v1/auth/password-reset/request/",
+        {"email": "inconnu@tchadelan.td"},
+        format="json",
+    )
+    assert unknown.status_code == 200
+    assert len(mail.outbox) == 0
+
+    # Flux complet sur un compte admin (également valable pour élève)
+    admin = User.objects.create_superuser(
+        email="reset.admin@tchadelan.td",
+        password="OldPassword!2026",
+        first_name="Reset",
+        last_name="Admin",
+    )
+    login_resp = client.post(
+        "/api/v1/auth/login/",
+        {"identifier": admin.email, "password": "OldPassword!2026"},
+        format="json",
+    )
+    old_refresh = login_resp.data["refresh"]
+
+    # Demande de code
+    mail.outbox.clear()
+    req = client.post(
+        "/api/v1/auth/password-reset/request/",
+        {"email": admin.email},
+        format="json",
+    )
+    assert req.status_code == 200
+    assert len(mail.outbox) == 1
+    match = re.search(r"\b(\d{6})\b", mail.outbox[0].body)
+    assert match is not None
+    raw_code = match.group(1)
+
+    # Mauvais code refusé
+    bad = client.post(
+        "/api/v1/auth/password-reset/confirm/",
+        {
+            "email": admin.email,
+            "code": "111111" if raw_code != "111111" else "222222",
+            "new_password": "NewStrongPassword!2026",
+        },
+        format="json",
+    )
+    assert bad.status_code == 400
+    assert bad.data["code"] == "invalid_reset_code"
+
+    # Bon code -> mot de passe changé + refresh tokens révoqués + AuditLog
+    ok = client.post(
+        "/api/v1/auth/password-reset/confirm/",
+        {
+            "email": admin.email,
+            "code": raw_code,
+            "new_password": "NewStrongPassword!2026",
+        },
+        format="json",
+    )
+    assert ok.status_code == 200
+    assert AuditLog.objects.filter(
+        action="admin_password_reset_completed", target_id=str(admin.id)
+    ).exists()
+
+    # Ancien refresh token blackliste
+    refresh_denied = client.post(
+        "/api/v1/auth/token/refresh/",
+        {"refresh": old_refresh},
+        format="json",
+    )
+    assert refresh_denied.status_code == 401
+
+    # Connexion réussie avec le nouveau mot de passe
+    new_login = client.post(
+        "/api/v1/auth/login/",
+        {"identifier": admin.email, "password": "NewStrongPassword!2026"},
+        format="json",
+    )
+    assert new_login.status_code == 200
